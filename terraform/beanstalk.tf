@@ -189,7 +189,7 @@ locals {
     ["aws:elasticbeanstalk:environment", "ServiceRole", aws_iam_role.beanstalk_service.arn],
     ["aws:elasticbeanstalk:healthreporting:system", "SystemType", "enhanced"],
     ["aws:elasticbeanstalk:cloudwatch:logs", "StreamLogs", "true"],
-    ["aws:elasticbeanstalk:cloudwatch:logs", "RetentionInDays", "365"],
+    ["aws:elasticbeanstalk:cloudwatch:logs", "RetentionInDays", tostring(var.dias_retencion_logs)],
     ["aws:elasticbeanstalk:managedactions", "ManagedActionsEnabled", "true"],
     ["aws:elasticbeanstalk:managedactions", "PreferredStartTime", "Sun:06:00"],
     ["aws:elasticbeanstalk:managedactions:platformupdate", "UpdateLevel", "minor"],

@@ -15,7 +15,8 @@ resource "aws_cloudwatch_log_group" "lambda_secundaria" {
   provider          = aws.secundaria
   for_each          = local.funciones_secundarias
   name              = "/aws/lambda/${local.nombre}-${each.key}"
-  retention_in_days = 365
+  retention_in_days = var.dias_retencion_logs
+  # checkov:skip=CKV_AWS_338:El RNF 19 fija 30 dias de retencion; guardar 1 año contradice el requerimiento y la minimizacion de datos de la Ley 29733 (los registros incluyen ids de usuario)
 }
 
 resource "aws_lambda_function" "funcion_secundaria" {

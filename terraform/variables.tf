@@ -100,6 +100,12 @@ variable "vpc_cidr" {
   default     = "10.20.0.0/16"
 }
 
+variable "dias_retencion_logs" {
+  description = "Días que se guardan los registros en CloudWatch (RNF 19: 30 días)"
+  type        = number
+  default     = 30
+}
+
 locals {
   nombre = "${var.prefijo}-${var.entorno}"
 }
