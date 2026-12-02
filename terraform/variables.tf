@@ -106,6 +106,18 @@ variable "dias_retencion_logs" {
   default     = 30
 }
 
+variable "api_limite_rps" {
+  description = "Solicitudes por segundo que acepta la API antes de responder 429 (RNF 11: 1000)"
+  type        = number
+  default     = 1000
+}
+
+variable "api_rafaga" {
+  description = "Ráfaga máxima de solicitudes que acepta la API por encima del límite por segundo"
+  type        = number
+  default     = 2000
+}
+
 locals {
   nombre = "${var.prefijo}-${var.entorno}"
 }

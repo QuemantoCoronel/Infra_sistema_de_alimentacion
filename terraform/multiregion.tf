@@ -72,6 +72,11 @@ resource "aws_apigatewayv2_stage" "default_secundaria" {
   api_id      = aws_apigatewayv2_api.http_secundaria[0].id
   name        = "$default"
   auto_deploy = true
+
+  default_route_settings {
+    throttling_rate_limit  = var.api_limite_rps
+    throttling_burst_limit = var.api_rafaga
+  }
 }
 
 resource "aws_apigatewayv2_authorizer" "cognito_secundaria" {

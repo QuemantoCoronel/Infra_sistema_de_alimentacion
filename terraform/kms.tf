@@ -85,6 +85,24 @@ data "aws_iam_policy_document" "kms" {
     }
   }
 
+  # CloudWatch (alarmas) y EventBridge (fallos de Backup) publican en el tópico SNS cifrado con esta llave
+  statement {
+    sid       = "AlarmasPublicanEnSNS"
+    actions   = ["kms:Decrypt", "kms:GenerateDataKey*"]
+    resources = ["*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudwatch.amazonaws.com", "events.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [data.aws_caller_identity.actual.account_id]
+    }
+  }
+
   # CloudTrail cifra los archivos de auditoría que deja en S3
   statement {
     sid       = "CloudTrailCifraAuditoria"

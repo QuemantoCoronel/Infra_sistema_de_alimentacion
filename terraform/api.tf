@@ -19,10 +19,38 @@ resource "aws_apigatewayv2_api" "http" {
   }
 }
 
+# Registro de cada acceso a la API (RNF 13: toda solicitud sin token válido se rechaza con 401 y queda registrada)
+resource "aws_cloudwatch_log_group" "api_accesos" {
+  name              = "/aws/apigateway/${local.nombre}-api"
+  retention_in_days = var.dias_retencion_logs
+  kms_key_id        = aws_kms_key.principal.arn
+  # checkov:skip=CKV_AWS_338:El RNF 19 fija 30 dias de retencion; guardar 1 año contradice el requerimiento y la minimizacion de datos de la Ley 29733 (los registros incluyen ids de usuario)
+}
+
 resource "aws_apigatewayv2_stage" "default" {
   api_id      = aws_apigatewayv2_api.http.id
   name        = "$default"
   auto_deploy = true
+
+  # RNF 11: pasado el límite la API responde 429 y la web reintenta después de unos segundos
+  default_route_settings {
+    throttling_rate_limit  = var.api_limite_rps
+    throttling_burst_limit = var.api_rafaga
+  }
+
+  access_log_settings {
+    destination_arn = aws_cloudwatch_log_group.api_accesos.arn
+    format = jsonencode({
+      requestId     = "$context.requestId"
+      ip            = "$context.identity.sourceIp"
+      hora          = "$context.requestTime"
+      ruta          = "$context.routeKey"
+      estado        = "$context.status"
+      latencia      = "$context.responseLatency"
+      usuario       = "$context.authorizer.claims.sub"
+      errorAutoriza = "$context.authorizer.error"
+    })
+  }
 }
 
 resource "aws_apigatewayv2_authorizer" "cognito" {
