@@ -3,6 +3,7 @@ resource "aws_secretsmanager_secret" "app" {
   name                    = "${local.nombre}-secretos-app"
   description             = "Secretos de configuracion e integracion LLM para NutriPeru"
   recovery_window_in_days = 0
+  kms_key_id              = aws_kms_key.principal.arn
 }
 
 resource "aws_secretsmanager_secret_version" "app" {
@@ -17,12 +18,14 @@ resource "aws_secretsmanager_secret_version" "app" {
 # 2. AWS Backup: respaldos automatizados para las tablas de DynamoDB (planes y perfiles)
 resource "aws_backup_vault" "principal" {
   name          = "${local.nombre}-backup-vault"
+  kms_key_arn   = aws_kms_key.principal.arn
   force_destroy = true
 }
 
 resource "aws_backup_vault" "secundaria" {
   provider      = aws.secundaria
   name          = "${local.nombre}-backup-vault-secundaria"
+  kms_key_arn   = aws_kms_key.secundaria.arn
   force_destroy = true
 }
 
@@ -152,6 +155,7 @@ resource "aws_cloudtrail" "auditoria" {
   is_multi_region_trail         = true
   enable_logging                = true
   enable_log_file_validation    = true
+  kms_key_id                    = aws_kms_key.principal.arn
 
   depends_on = [aws_s3_bucket_policy.cloudtrail]
 }
