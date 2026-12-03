@@ -193,6 +193,48 @@ resource "aws_s3_bucket_policy" "cloudtrail" {
   policy = data.aws_iam_policy_document.cloudtrail_bucket.json
 }
 
+# La auditoría también llega a CloudWatch Logs (RNF 19: todos los registros en un monitoreo central)
+resource "aws_cloudwatch_log_group" "cloudtrail" {
+  name              = "/aws/cloudtrail/${local.nombre}"
+  retention_in_days = var.dias_retencion_logs
+  kms_key_id        = aws_kms_key.principal.arn
+  # checkov:skip=CKV_AWS_338:El RNF 19 fija 30 dias de retencion en el monitoreo central; la auditoria completa se guarda 90 dias en S3
+}
+
+data "aws_iam_policy_document" "cloudtrail_logs_assume" {
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["cloudtrail.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [data.aws_caller_identity.actual.account_id]
+    }
+  }
+}
+
+resource "aws_iam_role" "cloudtrail_logs" {
+  name               = "${local.nombre}-cloudtrail-logs-role"
+  assume_role_policy = data.aws_iam_policy_document.cloudtrail_logs_assume.json
+}
+
+data "aws_iam_policy_document" "cloudtrail_logs" {
+  statement {
+    sid       = "EscribirAuditoriaEnSuGrupo"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["${aws_cloudwatch_log_group.cloudtrail.arn}:*"]
+  }
+}
+
+resource "aws_iam_role_policy" "cloudtrail_logs" {
+  name   = "${local.nombre}-cloudtrail-logs"
+  role   = aws_iam_role.cloudtrail_logs.id
+  policy = data.aws_iam_policy_document.cloudtrail_logs.json
+}
+
 resource "aws_cloudtrail" "auditoria" {
   name                          = "${local.nombre}-trail"
   s3_bucket_name                = aws_s3_bucket.cloudtrail.id
@@ -201,7 +243,9 @@ resource "aws_cloudtrail" "auditoria" {
   enable_logging                = true
   enable_log_file_validation    = true
   kms_key_id                    = aws_kms_key.principal.arn
+  cloud_watch_logs_group_arn    = "${aws_cloudwatch_log_group.cloudtrail.arn}:*"
+  cloud_watch_logs_role_arn     = aws_iam_role.cloudtrail_logs.arn
 
-  depends_on = [aws_s3_bucket_policy.cloudtrail]
+  depends_on = [aws_s3_bucket_policy.cloudtrail, aws_iam_role_policy.cloudtrail_logs]
 }
 

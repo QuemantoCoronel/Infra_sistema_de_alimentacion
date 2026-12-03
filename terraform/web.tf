@@ -339,6 +339,7 @@ resource "aws_cloudfront_distribution" "web" {
   price_class         = "PriceClass_All"
   web_acl_id          = aws_wafv2_web_acl.web.arn
   aliases             = var.dominio != "" ? [var.dominio] : []
+  # checkov:skip=CKV2_AWS_42:Con dominio (prod.tfvars) se usa el certificado de ACM con TLSv1.2_2021; Checkov no resuelve esa condicion. En dev no hay dominio y el certificado *.cloudfront.net es la salvedad de desarrollo que acepto el profesor
   # checkov:skip=CKV_AWS_310:Hay un solo origen (S3, que AWS replica en varias zonas); si S3 falla, CloudFront sigue entregando la copia en cache, como se explica en el informe. Un segundo bucket en otra region es parte de la etapa 4
   # checkov:skip=CKV_AWS_374:La vision del producto llega a Latinoamerica, Norteamerica y Europa (etapas 3 y 4); bloquear paises contradice ese crecimiento. El abuso se controla con el WAF (10 000 solicitudes cada 5 minutos por IP, RNF 14)
 

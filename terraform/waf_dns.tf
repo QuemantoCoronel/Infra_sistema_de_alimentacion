@@ -171,6 +171,44 @@ resource "aws_route53_health_check" "api_secundaria" {
 resource "aws_route53_zone" "principal" {
   count = var.dominio != "" && var.crear_zona_route53 ? 1 : 0
   name  = var.dominio
+  # checkov:skip=CKV2_AWS_38:DNSSEC necesita publicar el registro DS en el registrador del dominio, que aun no se compra (Route 53 figura como pendiente en el diagrama); se activa junto con la delegacion del dominio
+}
+
+# Registro de las consultas DNS de la zona (Route 53 solo los escribe en us-east-1)
+resource "aws_cloudwatch_log_group" "consultas_dns" {
+  provider          = aws.us_east_1
+  count             = var.dominio != "" && var.crear_zona_route53 ? 1 : 0
+  name              = "/aws/route53/${var.dominio}"
+  retention_in_days = var.dias_retencion_logs
+  kms_key_id        = aws_kms_key.secundaria.arn
+  # checkov:skip=CKV_AWS_338:El RNF 19 fija 30 dias de retencion; guardar 1 año contradice el requerimiento
+}
+
+data "aws_iam_policy_document" "consultas_dns" {
+  statement {
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = ["arn:aws:logs:us-east-1:${data.aws_caller_identity.actual.account_id}:log-group:/aws/route53/*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["route53.amazonaws.com"]
+    }
+  }
+}
+
+resource "aws_cloudwatch_log_resource_policy" "consultas_dns" {
+  provider        = aws.us_east_1
+  count           = var.dominio != "" && var.crear_zona_route53 ? 1 : 0
+  policy_name     = "${local.nombre}-route53-consultas"
+  policy_document = data.aws_iam_policy_document.consultas_dns.json
+}
+
+resource "aws_route53_query_log" "principal" {
+  count                    = var.dominio != "" && var.crear_zona_route53 ? 1 : 0
+  zone_id                  = aws_route53_zone.principal[0].zone_id
+  cloudwatch_log_group_arn = aws_cloudwatch_log_group.consultas_dns[0].arn
+
+  depends_on = [aws_cloudwatch_log_resource_policy.consultas_dns]
 }
 
 data "aws_route53_zone" "existente" {
