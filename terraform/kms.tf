@@ -12,6 +12,9 @@ locals {
 
 data "aws_iam_policy_document" "kms" {
   for_each = local.regiones_kms
+  # checkov:skip=CKV_AWS_109:Es la politica de una llave KMS: el recurso "*" significa "esta misma llave" y la administracion queda solo en la cuenta duena (es la politica base que exige AWS para no perder el control de la llave)
+  # checkov:skip=CKV_AWS_111:Es la politica de una llave KMS: el recurso "*" significa "esta misma llave"; el uso por servicios esta limitado con kms:ViaService, kms:CallerAccount y aws:SourceAccount
+  # checkov:skip=CKV_AWS_356:Es la politica de una llave KMS: en una politica de llave el recurso solo puede ser "*" y se refiere a la propia llave
 
   # La cuenta administra la llave con políticas IAM (sin esto nadie podría cambiarla ni borrarla)
   statement {

@@ -245,6 +245,7 @@ resource "aws_elastic_beanstalk_environment" "env" {
   solution_stack_name = data.aws_elastic_beanstalk_solution_stack.python.name
   version_label       = aws_elastic_beanstalk_application_version.actual.name
   tier                = "Worker"
+  # checkov:skip=CKV_AWS_312:La salud mejorada esta activa (SystemType = enhanced) y su envio a CloudWatch tambien (HealthStreamingEnabled en aws:elasticbeanstalk:cloudwatch:logs:health). La regla de Checkov busca HealthStreamingEnabled en el namespace healthreporting:system, donde Beanstalk no acepta esa opcion
 
   # Salud mejorada y parches automáticos de la plataforma: van fuera de la lista
   # para que se lean directo en el código (y Checkov los pueda comprobar)
@@ -252,6 +253,18 @@ resource "aws_elastic_beanstalk_environment" "env" {
     namespace = "aws:elasticbeanstalk:healthreporting:system"
     name      = "SystemType"
     value     = "enhanced"
+  }
+
+  setting {
+    namespace = "aws:elasticbeanstalk:cloudwatch:logs:health"
+    name      = "HealthStreamingEnabled"
+    value     = "true"
+  }
+
+  setting {
+    namespace = "aws:elasticbeanstalk:cloudwatch:logs:health"
+    name      = "RetentionInDays"
+    value     = tostring(var.dias_retencion_logs)
   }
 
   setting {
