@@ -78,10 +78,64 @@ resource "aws_wafv2_web_acl" "web" {
     }
   }
 
+  # Regla 4: Bloqueo de IP anónimas (Tor, proxies y VPN públicas) usadas para esconder ataques
+  rule {
+    name     = "AWSManagedRulesAnonymousIpList"
+    priority = 4
+
+    override_action {
+      none {}
+    }
+
+    statement {
+      managed_rule_group_statement {
+        name        = "AWSManagedRulesAnonymousIpList"
+        vendor_name = "AWS"
+      }
+    }
+
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "${local.nombre}-waf-ip-anonimas"
+      sampled_requests_enabled   = true
+    }
+  }
+
   visibility_config {
     cloudwatch_metrics_enabled = true
     metric_name                = "${local.nombre}-waf-web"
     sampled_requests_enabled   = true
+  }
+}
+
+# Registro de las solicitudes que bloquea el WAF (el nombre debe empezar con aws-waf-logs-)
+resource "aws_cloudwatch_log_group" "waf" {
+  provider          = aws.us_east_1
+  name              = "aws-waf-logs-${local.nombre}-web"
+  retention_in_days = var.dias_retencion_logs
+  kms_key_id        = aws_kms_key.secundaria.arn
+  # checkov:skip=CKV_AWS_338:El RNF 19 fija 30 dias de retencion; guardar 1 año contradice el requerimiento y la minimizacion de datos de la Ley 29733 (los registros incluyen ids de usuario)
+}
+
+resource "aws_wafv2_web_acl_logging_configuration" "web" {
+  provider                = aws.us_east_1
+  resource_arn            = aws_wafv2_web_acl.web.arn
+  log_destination_configs = [aws_cloudwatch_log_group.waf.arn]
+
+  # Solo se guardan las solicitudes bloqueadas, que son las que sirven para investigar un ataque
+  logging_filter {
+    default_behavior = "DROP"
+
+    filter {
+      behavior    = "KEEP"
+      requirement = "MEETS_ANY"
+
+      condition {
+        action_condition {
+          action = "BLOCK"
+        }
+      }
+    }
   }
 }
 
