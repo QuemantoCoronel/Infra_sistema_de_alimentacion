@@ -106,7 +106,7 @@ resource "aws_s3_object" "config_js" {
   content_type = "application/javascript; charset=utf-8"
   content      = <<-EOT
     window.NUTRIPERU_CONFIG = {
-      apiUrl: "${aws_apigatewayv2_api.http.api_endpoint}",
+      apiUrl: "${var.dominio != "" ? "https://api.${var.dominio}" : aws_apigatewayv2_api.http.api_endpoint}",
       apiSecundariaUrl: "${var.habilitar_multiregion ? aws_apigatewayv2_api.http_secundaria[0].api_endpoint : ""}",
       cognitoUserPoolId: "${aws_cognito_user_pool.usuarios.id}",
       cognitoClientId: "${aws_cognito_user_pool_client.web.id}",
@@ -338,6 +338,9 @@ resource "aws_cloudfront_distribution" "web" {
   default_root_object = "index.html"
   price_class         = "PriceClass_All"
   web_acl_id          = aws_wafv2_web_acl.web.arn
+  aliases             = var.dominio != "" ? [var.dominio] : []
+  # checkov:skip=CKV_AWS_310:Hay un solo origen (S3, que AWS replica en varias zonas); si S3 falla, CloudFront sigue entregando la copia en cache, como se explica en el informe. Un segundo bucket en otra region es parte de la etapa 4
+  # checkov:skip=CKV_AWS_374:La vision del producto llega a Latinoamerica, Norteamerica y Europa (etapas 3 y 4); bloquear paises contradice ese crecimiento. El abuso se controla con el WAF (10 000 solicitudes cada 5 minutos por IP, RNF 14)
 
   origin {
     domain_name              = aws_s3_bucket.web.bucket_regional_domain_name
@@ -374,8 +377,13 @@ resource "aws_cloudfront_distribution" "web" {
     }
   }
 
+  # Con dominio propio (producción): certificado de ACM y solo TLS 1.2 o superior (RNF 13).
+  # Sin dominio (desarrollo): certificado por defecto de *.cloudfront.net.
   viewer_certificate {
-    cloudfront_default_certificate = true
+    cloudfront_default_certificate = var.dominio == ""
+    acm_certificate_arn            = var.dominio != "" ? aws_acm_certificate_validation.web[0].certificate_arn : null
+    ssl_support_method             = var.dominio != "" ? "sni-only" : null
+    minimum_protocol_version       = var.dominio != "" ? "TLSv1.2_2021" : "TLSv1"
   }
 }
 

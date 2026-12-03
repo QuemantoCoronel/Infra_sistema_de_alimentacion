@@ -200,6 +200,55 @@ resource "aws_route53_record" "web" {
   }
 }
 
+resource "aws_route53_record" "web_ipv6" {
+  count   = var.dominio != "" ? 1 : 0
+  zone_id = local.route53_zone_id
+  name    = var.dominio
+  type    = "AAAA"
+
+  alias {
+    name                   = aws_cloudfront_distribution.web.domain_name
+    zone_id                = aws_cloudfront_distribution.web.hosted_zone_id
+    evaluate_target_health = false
+  }
+}
+
+# Certificado de la web para CloudFront (AWS exige que esté en us-east-1)
+resource "aws_acm_certificate" "web" {
+  provider          = aws.us_east_1
+  count             = var.dominio != "" ? 1 : 0
+  domain_name       = var.dominio
+  validation_method = "DNS"
+
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+resource "aws_route53_record" "validacion_acm_web" {
+  for_each = var.dominio != "" ? {
+    for dvo in aws_acm_certificate.web[0].domain_validation_options : dvo.domain_name => {
+      name   = dvo.resource_record_name
+      record = dvo.resource_record_value
+      type   = dvo.resource_record_type
+    }
+  } : {}
+
+  allow_overwrite = true
+  name            = each.value.name
+  records         = [each.value.record]
+  ttl             = 60
+  type            = each.value.type
+  zone_id         = local.route53_zone_id
+}
+
+resource "aws_acm_certificate_validation" "web" {
+  provider                = aws.us_east_1
+  count                   = var.dominio != "" ? 1 : 0
+  certificate_arn         = aws_acm_certificate.web[0].arn
+  validation_record_fqdns = [for r in aws_route53_record.validacion_acm_web : r.fqdn]
+}
+
 # Certificado ACM y Custom Domain Name en API Gateway (requerido para enrutar api.<dominio> a API Gateway)
 resource "aws_acm_certificate" "api_primaria" {
   count             = var.dominio != "" ? 1 : 0
