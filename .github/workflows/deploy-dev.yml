@@ -16,14 +16,37 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Checkov corre en cada despliegue: si aparece un hallazgo nuevo o crece la deuda, no se despliega
+  checkov:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v6
+
+      - name: Instalar Checkov y OPA
+        run: |
+          pip install --quiet checkov==3.4.11
+          curl -sSL -o /usr/local/bin/opa https://github.com/open-policy-agent/opa/releases/download/v1.4.2/opa_linux_amd64_static
+          chmod +x /usr/local/bin/opa
+
+      - name: Checkov + política de deuda técnica (dev)
+        run: .github/scripts/revisar-checkov.sh dev
+
+      - name: Guardar reportes de Checkov
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: checkov-dev
+          path: reportes-checkov/
+
   terraform-apply:
+    needs: checkov
     runs-on: ubuntu-latest
     environment: dev
     defaults:
       run:
         working-directory: terraform
     env:
-      TF_VAR_aws_region: "sa-east-1"
       TF_VAR_correo_remitente: ${{ vars.SES_EMAIL || 'quemantocoronelgamer@gmail.com' }}
       TF_VAR_correo_alertas: ${{ vars.ALERT_EMAIL || vars.SES_EMAIL || 'quemantocoronelgamer@gmail.com' }}
       TF_IN_AUTOMATION: "true"
@@ -37,14 +60,10 @@ jobs:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION || 'sa-east-1' }}
 
-      - name: Comprobar la identidad asumida y actualizar política IAM del rol OIDC
-        run: |
-          aws sts get-caller-identity
-          ROLE_NAME=$(echo "${{ vars.AWS_ROLE_ARN }}" | awk -F'/' '{print $NF}')
-          aws iam put-role-policy \
-            --role-name "$ROLE_NAME" \
-            --policy-name "nutriperu-ci-servicios-completos" \
-            --policy-document file://politica-github-actions.json || true
+      # El rol ya no se modifica a sí mismo: un pipeline que puede cambiar sus propios permisos
+      # puede darse cualquier permiso. La política se actualiza a mano (terraform/politica-github-actions.json).
+      - name: Comprobar la identidad asumida
+        run: aws sts get-caller-identity
 
       - name: Instalar Terraform
         uses: hashicorp/setup-terraform@v3
@@ -68,7 +87,7 @@ jobs:
         run: terraform validate
 
       - name: Terraform plan
-        run: terraform plan -input=false -out=tfplan
+        run: terraform plan -input=false -var-file=dev.tfvars -out=tfplan
 
       - name: Terraform apply
         run: terraform apply -input=false -auto-approve tfplan

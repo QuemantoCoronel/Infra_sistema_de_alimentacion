@@ -136,6 +136,7 @@ data "archive_file" "beanstalk_app" {
 resource "aws_s3_bucket" "versiones_worker" {
   bucket        = "${local.nombre}-versiones-worker-${data.aws_caller_identity.actual.account_id}"
   force_destroy = true
+  # checkov:skip=CKV_AWS_144:Su contenido se vuelve a generar desde el repositorio con terraform apply (RNF 23); una copia en otra region no mejora la recuperacion y duplicaria datos
 }
 
 resource "aws_s3_bucket_public_access_block" "versiones_worker" {
@@ -151,6 +152,39 @@ resource "aws_s3_bucket_versioning" "versiones_worker" {
   versioning_configuration {
     status = "Enabled"
   }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "versiones_worker" {
+  bucket = aws_s3_bucket.versiones_worker.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.principal.arn
+    }
+    bucket_key_enabled = true
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "versiones_worker" {
+  bucket = aws_s3_bucket.versiones_worker.id
+
+  rule {
+    id     = "limpiar-versiones-viejas"
+    status = "Enabled"
+
+    filter {}
+
+    noncurrent_version_expiration {
+      noncurrent_days = 30
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.versiones_worker]
 }
 
 resource "aws_s3_object" "beanstalk_zip" {
@@ -187,16 +221,13 @@ locals {
     ["aws:autoscaling:trigger", "UpperThreshold", "60"],
     ["aws:autoscaling:trigger", "LowerThreshold", "20"],
     ["aws:elasticbeanstalk:environment", "ServiceRole", aws_iam_role.beanstalk_service.arn],
-    ["aws:elasticbeanstalk:healthreporting:system", "SystemType", "enhanced"],
     ["aws:elasticbeanstalk:cloudwatch:logs", "StreamLogs", "true"],
-    ["aws:elasticbeanstalk:cloudwatch:logs", "RetentionInDays", "365"],
-    ["aws:elasticbeanstalk:managedactions", "ManagedActionsEnabled", "true"],
+    ["aws:elasticbeanstalk:cloudwatch:logs", "RetentionInDays", tostring(var.dias_retencion_logs)],
     ["aws:elasticbeanstalk:managedactions", "PreferredStartTime", "Sun:06:00"],
-    ["aws:elasticbeanstalk:managedactions:platformupdate", "UpdateLevel", "minor"],
     ["aws:elasticbeanstalk:sqsd", "WorkerQueueURL", aws_sqs_queue.solicitudes.url],
     ["aws:elasticbeanstalk:sqsd", "HttpPath", "/worker/procesar"],
     ["aws:elasticbeanstalk:sqsd", "MimeType", "application/json"],
-    ["aws:elasticbeanstalk:sqsd", "HttpConnections", "2"],
+    ["aws:elasticbeanstalk:sqsd", "HttpConnections", tostring(var.worker_conexiones)],
     ["aws:elasticbeanstalk:sqsd", "VisibilityTimeout", tostring(var.sqs_visibility_timeout)],
     ["aws:elasticbeanstalk:sqsd", "InactivityTimeout", "120"],
     ["aws:elasticbeanstalk:sqsd", "MaxRetries", tostring(var.sqs_max_receive_count)],
@@ -214,6 +245,39 @@ resource "aws_elastic_beanstalk_environment" "env" {
   solution_stack_name = data.aws_elastic_beanstalk_solution_stack.python.name
   version_label       = aws_elastic_beanstalk_application_version.actual.name
   tier                = "Worker"
+  # checkov:skip=CKV_AWS_312:La salud mejorada esta activa (SystemType = enhanced) y su envio a CloudWatch tambien (HealthStreamingEnabled en aws:elasticbeanstalk:cloudwatch:logs:health). La regla de Checkov busca HealthStreamingEnabled en el namespace healthreporting:system, donde Beanstalk no acepta esa opcion
+
+  # Salud mejorada y parches automáticos de la plataforma: van fuera de la lista
+  # para que se lean directo en el código (y Checkov los pueda comprobar)
+  setting {
+    namespace = "aws:elasticbeanstalk:healthreporting:system"
+    name      = "SystemType"
+    value     = "enhanced"
+  }
+
+  setting {
+    namespace = "aws:elasticbeanstalk:cloudwatch:logs:health"
+    name      = "HealthStreamingEnabled"
+    value     = "true"
+  }
+
+  setting {
+    namespace = "aws:elasticbeanstalk:cloudwatch:logs:health"
+    name      = "RetentionInDays"
+    value     = tostring(var.dias_retencion_logs)
+  }
+
+  setting {
+    namespace = "aws:elasticbeanstalk:managedactions"
+    name      = "ManagedActionsEnabled"
+    value     = "true"
+  }
+
+  setting {
+    namespace = "aws:elasticbeanstalk:managedactions:platformupdate"
+    name      = "UpdateLevel"
+    value     = "minor"
+  }
 
   dynamic "setting" {
     for_each = local.ajustes_worker

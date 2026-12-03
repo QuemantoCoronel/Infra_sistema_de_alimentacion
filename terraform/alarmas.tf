@@ -1,7 +1,43 @@
 # Tópico SNS para centralizar las alertas operativas de la infraestructura
 resource "aws_sns_topic" "alarmas" {
   name              = "${local.nombre}-alarmas"
-  kms_master_key_id = "alias/aws/sns"
+  kms_master_key_id = aws_kms_key.principal.arn
+}
+
+# Quién puede publicar en el tópico: la cuenta, CloudWatch (alarmas) y EventBridge (fallos de AWS Backup)
+data "aws_iam_policy_document" "alarmas" {
+  statement {
+    sid       = "PublicarDesdeLaCuenta"
+    actions   = ["sns:Publish", "sns:Subscribe", "sns:GetTopicAttributes", "sns:SetTopicAttributes", "sns:ListSubscriptionsByTopic"]
+    resources = [aws_sns_topic.alarmas.arn]
+
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:aws:iam::${data.aws_caller_identity.actual.account_id}:root"]
+    }
+  }
+
+  statement {
+    sid       = "PublicarDesdeCloudWatchYEventBridge"
+    actions   = ["sns:Publish"]
+    resources = [aws_sns_topic.alarmas.arn]
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudwatch.amazonaws.com", "events.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [data.aws_caller_identity.actual.account_id]
+    }
+  }
+}
+
+resource "aws_sns_topic_policy" "alarmas" {
+  arn    = aws_sns_topic.alarmas.arn
+  policy = data.aws_iam_policy_document.alarmas.json
 }
 
 resource "aws_sns_topic_subscription" "correo_alertas" {
@@ -180,4 +216,45 @@ resource "aws_cloudwatch_metric_alarm" "correos_dlq" {
 
   alarm_actions = [aws_sns_topic.alarmas.arn]
   ok_actions    = [aws_sns_topic.alarmas.arn]
+}
+
+# RNF 15: más de 50 respuestas 4xx (401/403 de tokens inválidos o accesos negados) en 5 minutos
+resource "aws_cloudwatch_metric_alarm" "api_4xx" {
+  alarm_name          = "${local.nombre}-api-rechazos-4xx"
+  alarm_description   = "Alerta cuando la API rechaza mas de 50 solicitudes (401/403) en 5 minutos"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 1
+  metric_name         = "4xx"
+  namespace           = "AWS/ApiGateway"
+  period              = 300
+  statistic           = "Sum"
+  threshold           = 50
+  treat_missing_data  = "notBreaching"
+
+  dimensions = {
+    ApiId = aws_apigatewayv2_api.http.id
+  }
+
+  alarm_actions = [aws_sns_topic.alarmas.arn]
+  ok_actions    = [aws_sns_topic.alarmas.arn]
+}
+
+# RNF 4: si falla una copia de AWS Backup (o su copia a la otra región) se avisa al equipo en minutos
+resource "aws_cloudwatch_event_rule" "backup_fallido" {
+  name        = "${local.nombre}-backup-fallido"
+  description = "Avisa por SNS cuando un respaldo o su copia a la region secundaria falla"
+
+  event_pattern = jsonencode({
+    source      = ["aws.backup"]
+    detail-type = ["Backup Job State Change", "Copy Job State Change"]
+    detail = {
+      state = ["FAILED", "ABORTED", "EXPIRED"]
+    }
+  })
+}
+
+resource "aws_cloudwatch_event_target" "backup_fallido" {
+  rule      = aws_cloudwatch_event_rule.backup_fallido.name
+  target_id = "AvisarEquipoSNS"
+  arn       = aws_sns_topic.alarmas.arn
 }

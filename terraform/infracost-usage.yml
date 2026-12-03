@@ -1,0 +1,41 @@
+# Supuestos de uso para Infracost (etapa 1, lanzamiento: 50 usuarios a la vez en el pico, ~100 al día).
+# Infracost solo ve lo que Terraform declara: las EC2 del worker las crea Elastic Beanstalk por debajo
+# (con CloudFormation), por eso su costo se suma a mano en docs/costos.md.
+version: 0.1
+
+resource_type_default_usage:
+  aws_lambda_function:
+    monthly_requests: 60000 # 100 usuarios x 30 días x ~20 llamadas (incluye la consulta del plan)
+    request_duration_ms: 300
+  aws_apigatewayv2_api:
+    monthly_requests: 60000
+  aws_dynamodb_table:
+    monthly_write_request_units: 20000
+    monthly_read_request_units: 80000
+    storage_gb: 1
+    pitr_backup_storage_gb: 1
+  aws_sqs_queue:
+    monthly_requests: 400000 # el daemon del worker consulta la cola con long polling
+    request_size_kb: 4
+  aws_cloudwatch_log_group:
+    storage_gb: 1
+    monthly_data_ingested_gb: 1
+    monthly_data_scanned_gb: 1
+  aws_s3_bucket:
+    standard:
+      storage_gb: 1
+      monthly_tier_1_requests: 2000
+      monthly_tier_2_requests: 100000
+  aws_cloudfront_distribution:
+    monthly_data_transfer_to_internet_gb:
+      south_america: 2
+    monthly_https_requests:
+      south_america: 100000
+  aws_wafv2_web_acl:
+    monthly_requests: 200000
+  aws_secretsmanager_secret:
+    monthly_requests: 10000
+  aws_kms_key:
+    monthly_requests: 50000
+  aws_route53_record:
+    monthly_standard_queries: 100000

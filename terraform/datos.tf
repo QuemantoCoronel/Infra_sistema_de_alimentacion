@@ -41,13 +41,15 @@ resource "aws_dynamodb_table" "planes" {
   }
 
   server_side_encryption {
-    enabled = true
+    enabled     = true
+    kms_key_arn = aws_kms_key.principal.arn
   }
 
   dynamic "replica" {
     for_each = var.habilitar_multiregion ? [var.aws_region_secundaria] : []
     content {
       region_name = replica.value
+      kms_key_arn = aws_kms_key.secundaria.arn
     }
   }
 }
@@ -70,13 +72,15 @@ resource "aws_dynamodb_table" "perfiles" {
   }
 
   server_side_encryption {
-    enabled = true
+    enabled     = true
+    kms_key_arn = aws_kms_key.principal.arn
   }
 
   dynamic "replica" {
     for_each = var.habilitar_multiregion ? [var.aws_region_secundaria] : []
     content {
       region_name = replica.value
+      kms_key_arn = aws_kms_key.secundaria.arn
     }
   }
 }
