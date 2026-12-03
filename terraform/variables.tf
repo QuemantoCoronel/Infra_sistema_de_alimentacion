@@ -106,6 +106,12 @@ variable "zonas_worker" {
   default     = ["a", "b"]
 }
 
+variable "lambda_concurrencia_reservada" {
+  description = "Ejecuciones simultáneas reservadas (y máximas) para cada Lambda de la API"
+  type        = number
+  default     = 20
+}
+
 variable "vpc_cidr" {
   description = "Rango de direcciones de la VPC del worker"
   type        = string

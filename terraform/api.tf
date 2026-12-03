@@ -86,7 +86,8 @@ resource "aws_apigatewayv2_integration" "lambda" {
 }
 
 resource "aws_apigatewayv2_route" "ruta" {
-  for_each           = local.rutas
+  for_each = local.rutas
+  # checkov:skip=CKV_AWS_309:Solo GET /salud queda sin JWT: el chequeo de salud de Route 53 no puede enviar un token y la ruta no devuelve datos de usuarios
   api_id             = aws_apigatewayv2_api.http.id
   route_key          = each.value.ruta
   target             = "integrations/${aws_apigatewayv2_integration.lambda[each.key].id}"

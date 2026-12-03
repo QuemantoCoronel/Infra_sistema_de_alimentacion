@@ -30,14 +30,20 @@ resource "aws_cloudwatch_log_group" "lambda" {
 resource "aws_lambda_function" "funcion" {
   for_each = local.funciones
 
-  function_name    = "${local.nombre}-${each.key}"
-  role             = aws_iam_role.lambda[each.key].arn
-  runtime          = "python3.11"
-  handler          = each.value.handler
-  timeout          = each.value.timeout
-  memory_size      = each.value.memoria
-  filename         = data.archive_file.lambdas.output_path
-  source_code_hash = data.archive_file.lambdas.output_base64sha256
+  # checkov:skip=CKV_AWS_117:Las Lambdas solo llaman a APIs regionales de AWS (DynamoDB, SQS, SES, Secrets Manager) por HTTPS firmado; no hay recursos privados que alcanzar y meterlas en la VPC obligaria a agregar NAT o endpoints sin reducir la superficie de ataque. El diagrama las deja fuera de la VPC
+  # checkov:skip=CKV_AWS_116:Las rutas de la API invocan la Lambda de forma sincrona y el error vuelve al usuario, donde una DLQ nunca recibe nada; la unica invocacion asincrona (enviar-correo) ya manda sus fallos a correos-dlq con destination on_failure
+  # checkov:skip=CKV_AWS_173:Las variables de entorno solo guardan nombres de tablas, colas y el ARN del secreto (ningun secreto, RNF 16); Lambda ya las cifra en reposo con su llave de servicio
+  function_name = "${local.nombre}-${each.key}"
+  role          = aws_iam_role.lambda[each.key].arn
+
+  # Tope de ejecuciones a la vez: protege la cuota de la cuenta y el costo si alguien abusa de una ruta
+  reserved_concurrent_executions = var.lambda_concurrencia_reservada
+  runtime                        = "python3.11"
+  handler                        = each.value.handler
+  timeout                        = each.value.timeout
+  memory_size                    = each.value.memoria
+  filename                       = data.archive_file.lambdas.output_path
+  source_code_hash               = data.archive_file.lambdas.output_base64sha256
 
   tracing_config {
     mode = "Active"
