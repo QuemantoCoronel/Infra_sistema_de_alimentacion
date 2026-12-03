@@ -136,6 +136,27 @@ variable "api_rafaga" {
   default     = 2000
 }
 
+variable "presupuesto_mensual_usd" {
+  description = "Presupuesto mensual del entorno en dólares; avisa al 60 % y 80 % del gasto real y al 100 % del pronóstico"
+  type        = number
+  default     = 15
+}
+
+variable "presupuesto_por_etiqueta" {
+  description = "Si es true el presupuesto cuenta solo lo etiquetado con este entorno (requiere activar la etiqueta Entorno en Billing)"
+  type        = bool
+  default     = false
+}
+
 locals {
   nombre = "${var.prefijo}-${var.entorno}"
+
+  # Etiquetas que llevan todos los recursos: permiten ver el costo por proyecto, entorno y equipo (FinOps)
+  etiquetas = {
+    Proyecto    = "sistema-recomendacion-alimenticia"
+    Entorno     = var.entorno
+    Equipo      = "grupo1-ic-upao"
+    CentroCosto = "nutriperu-${var.entorno}"
+    Gestionado  = "terraform"
+  }
 }

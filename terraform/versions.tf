@@ -22,11 +22,7 @@ provider "aws" {
   region = var.aws_region
 
   default_tags {
-    tags = {
-      Proyecto   = "sistema-recomendacion-alimenticia"
-      Entorno    = var.entorno
-      Gestionado = "terraform"
-    }
+    tags = local.etiquetas
   }
 }
 
@@ -36,12 +32,7 @@ provider "aws" {
   region = var.aws_region_secundaria
 
   default_tags {
-    tags = {
-      Proyecto   = "sistema-recomendacion-alimenticia"
-      Entorno    = var.entorno
-      Rol        = "multiregion-dr"
-      Gestionado = "terraform"
-    }
+    tags = merge(local.etiquetas, { Rol = "multiregion-dr" })
   }
 }
 
@@ -51,10 +42,6 @@ provider "aws" {
   region = "us-east-1"
 
   default_tags {
-    tags = {
-      Proyecto   = "sistema-recomendacion-alimenticia"
-      Entorno    = var.entorno
-      Gestionado = "terraform"
-    }
+    tags = local.etiquetas
   }
 }
