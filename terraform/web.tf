@@ -2,6 +2,7 @@
 resource "aws_s3_bucket" "web" {
   bucket        = "${local.nombre}-web-${data.aws_caller_identity.actual.account_id}"
   force_destroy = true
+  # checkov:skip=CKV_AWS_144:Su contenido se vuelve a generar desde el repositorio con terraform apply (RNF 23); una copia en otra region no mejora la recuperacion y duplicaria datos
 }
 
 resource "aws_s3_bucket_public_access_block" "web" {
@@ -18,6 +19,39 @@ resource "aws_s3_bucket_versioning" "web" {
   versioning_configuration {
     status = "Enabled"
   }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "web" {
+  bucket = aws_s3_bucket.web.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.principal.arn
+    }
+    bucket_key_enabled = true
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "web" {
+  bucket = aws_s3_bucket.web.id
+
+  rule {
+    id     = "limpiar-versiones-viejas"
+    status = "Enabled"
+
+    filter {}
+
+    noncurrent_version_expiration {
+      noncurrent_days = 30
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.web]
 }
 
 # Origin Access Control (OAC) para que solo CloudFront pueda leer del bucket S3

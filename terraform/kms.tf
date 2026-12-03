@@ -57,6 +57,7 @@ data "aws_iam_policy_document" "kms" {
         "dynamodb.${each.value}.amazonaws.com",
         "secretsmanager.${each.value}.amazonaws.com",
         "backup.${each.value}.amazonaws.com",
+        "s3.${each.value}.amazonaws.com",
       ]
     }
   }
@@ -100,6 +101,24 @@ data "aws_iam_policy_document" "kms" {
       test     = "StringEquals"
       variable = "aws:SourceAccount"
       values   = [data.aws_caller_identity.actual.account_id]
+    }
+  }
+
+  # CloudFront (OAC) descifra los archivos de la web guardados en S3 con esta llave
+  statement {
+    sid       = "CloudFrontLeeLaWeb"
+    actions   = ["kms:Decrypt"]
+    resources = ["*"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudfront.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringLike"
+      variable = "aws:SourceArn"
+      values   = ["arn:aws:cloudfront::${data.aws_caller_identity.actual.account_id}:distribution/*"]
     }
   }
 
