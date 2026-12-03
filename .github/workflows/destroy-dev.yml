@@ -26,7 +26,6 @@ jobs:
       run:
         working-directory: terraform
     env:
-      TF_VAR_aws_region: "sa-east-1"
       TF_VAR_correo_remitente: ${{ vars.SES_EMAIL || 'quemantocoronelgamer@gmail.com' }}
       TF_IN_AUTOMATION: "true"
     steps:
@@ -55,7 +54,7 @@ jobs:
             -backend-config="workspace_key_prefix=lab09/dev/env"
 
       - name: Terraform plan de destrucción
-        run: terraform plan -destroy -input=false
+        run: terraform plan -destroy -input=false -var-file=dev.tfvars
 
       - name: Terraform destroy
-        run: terraform destroy -input=false -auto-approve
+        run: terraform destroy -input=false -auto-approve -var-file=dev.tfvars
