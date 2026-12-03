@@ -187,16 +187,13 @@ locals {
     ["aws:autoscaling:trigger", "UpperThreshold", "60"],
     ["aws:autoscaling:trigger", "LowerThreshold", "20"],
     ["aws:elasticbeanstalk:environment", "ServiceRole", aws_iam_role.beanstalk_service.arn],
-    ["aws:elasticbeanstalk:healthreporting:system", "SystemType", "enhanced"],
     ["aws:elasticbeanstalk:cloudwatch:logs", "StreamLogs", "true"],
     ["aws:elasticbeanstalk:cloudwatch:logs", "RetentionInDays", tostring(var.dias_retencion_logs)],
-    ["aws:elasticbeanstalk:managedactions", "ManagedActionsEnabled", "true"],
     ["aws:elasticbeanstalk:managedactions", "PreferredStartTime", "Sun:06:00"],
-    ["aws:elasticbeanstalk:managedactions:platformupdate", "UpdateLevel", "minor"],
     ["aws:elasticbeanstalk:sqsd", "WorkerQueueURL", aws_sqs_queue.solicitudes.url],
     ["aws:elasticbeanstalk:sqsd", "HttpPath", "/worker/procesar"],
     ["aws:elasticbeanstalk:sqsd", "MimeType", "application/json"],
-    ["aws:elasticbeanstalk:sqsd", "HttpConnections", "2"],
+    ["aws:elasticbeanstalk:sqsd", "HttpConnections", tostring(var.worker_conexiones)],
     ["aws:elasticbeanstalk:sqsd", "VisibilityTimeout", tostring(var.sqs_visibility_timeout)],
     ["aws:elasticbeanstalk:sqsd", "InactivityTimeout", "120"],
     ["aws:elasticbeanstalk:sqsd", "MaxRetries", tostring(var.sqs_max_receive_count)],
@@ -214,6 +211,26 @@ resource "aws_elastic_beanstalk_environment" "env" {
   solution_stack_name = data.aws_elastic_beanstalk_solution_stack.python.name
   version_label       = aws_elastic_beanstalk_application_version.actual.name
   tier                = "Worker"
+
+  # Salud mejorada y parches automáticos de la plataforma: van fuera de la lista
+  # para que se lean directo en el código (y Checkov los pueda comprobar)
+  setting {
+    namespace = "aws:elasticbeanstalk:healthreporting:system"
+    name      = "SystemType"
+    value     = "enhanced"
+  }
+
+  setting {
+    namespace = "aws:elasticbeanstalk:managedactions"
+    name      = "ManagedActionsEnabled"
+    value     = "true"
+  }
+
+  setting {
+    namespace = "aws:elasticbeanstalk:managedactions:platformupdate"
+    name      = "UpdateLevel"
+    value     = "minor"
+  }
 
   dynamic "setting" {
     for_each = local.ajustes_worker

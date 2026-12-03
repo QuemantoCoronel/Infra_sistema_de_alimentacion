@@ -94,6 +94,18 @@ variable "worker_max_instancias" {
   default     = 7
 }
 
+variable "worker_conexiones" {
+  description = "Planes que cada EC2 del worker procesa a la vez (daemon sqsd, HttpConnections)"
+  type        = number
+  default     = 2
+}
+
+variable "zonas_worker" {
+  description = "Letras de las zonas de disponibilidad del worker (en el diagrama: sa-east-1a y sa-east-1b)"
+  type        = list(string)
+  default     = ["a", "b"]
+}
+
 variable "vpc_cidr" {
   description = "Rango de direcciones de la VPC del worker"
   type        = string
