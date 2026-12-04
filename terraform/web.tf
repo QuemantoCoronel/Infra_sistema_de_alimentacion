@@ -2,6 +2,7 @@
 resource "aws_s3_bucket" "web" {
   bucket        = "${local.nombre}-web-${data.aws_caller_identity.actual.account_id}"
   force_destroy = true
+  # checkov:skip=CKV_AWS_144:Su contenido se vuelve a generar desde el repositorio con terraform apply (RNF 23); una copia en otra region no mejora la recuperacion y duplicaria datos
 }
 
 resource "aws_s3_bucket_public_access_block" "web" {
@@ -20,6 +21,39 @@ resource "aws_s3_bucket_versioning" "web" {
   }
 }
 
+resource "aws_s3_bucket_server_side_encryption_configuration" "web" {
+  bucket = aws_s3_bucket.web.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.principal.arn
+    }
+    bucket_key_enabled = true
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "web" {
+  bucket = aws_s3_bucket.web.id
+
+  rule {
+    id     = "limpiar-versiones-viejas"
+    status = "Enabled"
+
+    filter {}
+
+    noncurrent_version_expiration {
+      noncurrent_days = 30
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.web]
+}
+
 # Origin Access Control (OAC) para que solo CloudFront pueda leer del bucket S3
 resource "aws_cloudfront_origin_access_control" "web" {
   name                              = "${local.nombre}-web-oac"
@@ -35,7 +69,6 @@ locals {
     "perfil.html"       = "text/html; charset=utf-8"
     "ingredientes.html" = "text/html; charset=utf-8"
     "plan.html"         = "text/html; charset=utf-8"
-    "admin.html"        = "text/html; charset=utf-8"
     "style.css"         = "text/css; charset=utf-8"
   }
 }
@@ -50,6 +83,21 @@ resource "aws_s3_object" "web" {
   etag         = filemd5("${path.module}/../webapp/static/${each.key}")
 }
 
+locals {
+  ingredientes_csv = csvdecode(file("${path.module}/../data/ingredientes_dataset.csv"))
+  ingredientes_por_categoria = {
+    for categoria in distinct([for i in local.ingredientes_csv : i.categoria]) :
+    categoria => [for i in local.ingredientes_csv : { nombre = i.nombre, categoria = i.categoria } if i.categoria == categoria]
+  }
+}
+
+resource "aws_s3_object" "ingredientes_json" {
+  bucket       = aws_s3_bucket.web.id
+  key          = "ingredientes.json"
+  content_type = "application/json; charset=utf-8"
+  content      = jsonencode(local.ingredientes_por_categoria)
+}
+
 # Cliente JS inyectado dinámicamente que conecta las páginas HTML con las rutas de API Gateway
 # (GET /salud, GET /perfil, PUT /perfil, POST /planes, GET /planes/{id}, GET /historial, DELETE /datos)
 resource "aws_s3_object" "config_js" {
@@ -58,7 +106,7 @@ resource "aws_s3_object" "config_js" {
   content_type = "application/javascript; charset=utf-8"
   content      = <<-EOT
     window.NUTRIPERU_CONFIG = {
-      apiUrl: "${aws_apigatewayv2_api.http.api_endpoint}",
+      apiUrl: "${var.dominio != "" ? "https://api.${var.dominio}" : aws_apigatewayv2_api.http.api_endpoint}",
       apiSecundariaUrl: "${var.habilitar_multiregion ? aws_apigatewayv2_api.http_secundaria[0].api_endpoint : ""}",
       cognitoUserPoolId: "${aws_cognito_user_pool.usuarios.id}",
       cognitoClientId: "${aws_cognito_user_pool_client.web.id}",
@@ -92,6 +140,16 @@ resource "aws_s3_object" "config_js" {
           window.location.href = "/";
         }
         return res;
+      }
+
+      async function leerPerfil() {
+        const res = await apiFetch(apiBase + "/perfil", { method: "GET", headers: authHeaders() });
+        return res.ok ? res.json() : null;
+      }
+
+      async function nombresCatalogo() {
+        const catalogo = await (await origFetch("/ingredientes.json")).json();
+        return Object.values(catalogo).flat().map(i => i.nombre);
       }
 
       window.fetch = async function(input, init) {
@@ -136,6 +194,8 @@ resource "aws_s3_object" "config_js" {
           }
           if (method === "POST" || method === "PUT") {
             const b = JSON.parse((init && init.body) || "{}");
+            const actual = await leerPerfil();
+            localStorage.setItem("np_regenerar", "1");
             const res = await apiFetch(apiBase + "/perfil", {
               method: "PUT",
               headers: authHeaders(),
@@ -146,7 +206,8 @@ resource "aws_s3_object" "config_js" {
                 peso: b.peso_kg || b.peso,
                 talla: b.altura_cm || b.talla,
                 actividad: b.nivel_actividad || b.actividad,
-                objetivo: b.objetivo
+                objetivo: b.objetivo,
+                ingredientes: (actual && actual.ingredientes) || []
               })
             });
             return res;
@@ -157,7 +218,8 @@ resource "aws_s3_object" "config_js" {
         const mPlan = url.match(/^\/api\/usuario\/([^/]+)\/plan$/);
         if (mPlan && method === "GET") {
           const username = decodeURIComponent(mPlan[1]);
-          const resHist = await apiFetch(apiBase + "/historial?usuario_id=" + encodeURIComponent(username), {
+          const regenerar = localStorage.getItem("np_regenerar") === "1";
+          const resHist = regenerar ? { ok: false } : await apiFetch(apiBase + "/historial?usuario_id=" + encodeURIComponent(username), {
             method: "GET",
             headers: authHeaders()
           });
@@ -173,6 +235,7 @@ resource "aws_s3_object" "config_js" {
           });
           const creado = await resCrear.json();
           if (!resCrear.ok) return jsonResponse(resCrear.status, creado);
+          localStorage.removeItem("np_regenerar");
           for (let i = 0; i < 15; i++) {
             await new Promise(r => setTimeout(r, 2000));
             const resPoll = await apiFetch(apiBase + "/planes/" + encodeURIComponent(creado.id), {
@@ -189,9 +252,44 @@ resource "aws_s3_object" "config_js" {
           return jsonResponse(202, creado);
         }
 
+        if (url === "/api/ingredientes" && method === "GET") {
+          return origFetch("/ingredientes.json");
+        }
+
         const mIngredientes = url.match(/^\/api\/usuario\/([^/]+)\/ingredientes$/);
         if (mIngredientes) {
-          return jsonResponse(200, { personalizado: true, ingredientes: [] });
+          const username = decodeURIComponent(mIngredientes[1]);
+          const todos = await nombresCatalogo();
+          const actual = await leerPerfil();
+          if (method === "GET") {
+            const propios = (actual && actual.ingredientes) || [];
+            if (propios.length) {
+              return jsonResponse(200, { ingredientes: propios, personalizado: true });
+            }
+            return jsonResponse(200, { ingredientes: todos, personalizado: false });
+          }
+          if (!actual) {
+            return jsonResponse(400, { detail: "Primero guarda tu perfil" });
+          }
+          const b = JSON.parse((init && init.body) || "{}");
+          const seleccion = (b.ingredientes || []).filter(n => todos.includes(n));
+          const res = await apiFetch(apiBase + "/perfil", {
+            method: "PUT",
+            headers: authHeaders(),
+            body: JSON.stringify({
+              usuario_id: username,
+              edad: actual.edad,
+              sexo: actual.sexo,
+              peso: actual.peso,
+              talla: actual.talla,
+              actividad: actual.actividad,
+              objetivo: actual.objetivo,
+              ingredientes: seleccion.length === todos.length ? [] : seleccion
+            })
+          });
+          if (!res.ok) return res;
+          localStorage.setItem("np_regenerar", "1");
+          return jsonResponse(200, { ok: true, total_seleccionados: seleccion.length });
         }
 
         // 4. DELETE /api/usuario/{u}/plan/hoy -> DELETE /datos en API Gateway
@@ -222,7 +320,7 @@ resource "aws_cloudfront_function" "rutas_limpias" {
       var uri = request.uri;
       if (uri.startsWith('/static/')) {
         request.uri = uri.replace('/static/', '/');
-      } else if (uri === '/perfil' || uri === '/plan' || uri === '/ingredientes' || uri === '/admin') {
+      } else if (uri === '/perfil' || uri === '/plan' || uri === '/ingredientes') {
         request.uri = uri + '.html';
       } else if (uri.endsWith('/')) {
         request.uri += 'index.html';
@@ -240,6 +338,10 @@ resource "aws_cloudfront_distribution" "web" {
   default_root_object = "index.html"
   price_class         = "PriceClass_All"
   web_acl_id          = aws_wafv2_web_acl.web.arn
+  aliases             = var.dominio != "" ? [var.dominio] : []
+  # checkov:skip=CKV2_AWS_42:Con dominio (prod.tfvars) se usa el certificado de ACM con TLSv1.2_2021; Checkov no resuelve esa condicion. En dev no hay dominio y el certificado *.cloudfront.net es la salvedad de desarrollo que acepto el profesor
+  # checkov:skip=CKV_AWS_310:Hay un solo origen (S3, que AWS replica en varias zonas); si S3 falla, CloudFront sigue entregando la copia en cache, como se explica en el informe. Un segundo bucket en otra region es parte de la etapa 4
+  # checkov:skip=CKV_AWS_374:La vision del producto llega a Latinoamerica, Norteamerica y Europa (etapas 3 y 4); bloquear paises contradice ese crecimiento. El abuso se controla con el WAF (10 000 solicitudes cada 5 minutos por IP, RNF 14)
 
   origin {
     domain_name              = aws_s3_bucket.web.bucket_regional_domain_name
@@ -276,8 +378,13 @@ resource "aws_cloudfront_distribution" "web" {
     }
   }
 
+  # Con dominio propio (producción): certificado de ACM y solo TLS 1.2 o superior (RNF 13).
+  # Sin dominio (desarrollo): certificado por defecto de *.cloudfront.net.
   viewer_certificate {
-    cloudfront_default_certificate = true
+    cloudfront_default_certificate = var.dominio == ""
+    acm_certificate_arn            = var.dominio != "" ? aws_acm_certificate_validation.web[0].certificate_arn : null
+    ssl_support_method             = var.dominio != "" ? "sni-only" : null
+    minimum_protocol_version       = var.dominio != "" ? "TLSv1.2_2021" : "TLSv1"
   }
 }
 

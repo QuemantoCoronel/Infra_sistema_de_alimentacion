@@ -1,0 +1,59 @@
+{
+  "descripcion": "Deuda tecnica de Checkov aceptada temporalmente. La politica .github/politicas/checkov_deuda.rego rechaza hallazgos nuevos, no deja crecer esta lista y obliga a que cada PR que cambia Terraform resuelva al menos reduccion_minima_por_pr hallazgos.",
+  "reduccion_minima_por_pr": 1,
+  "plan": {
+    "CKV_AWS_272": "Firmar el zip de las Lambdas con AWS Signer y exigir la firma (code signing config).",
+    "CKV2_AWS_62": "Activar notificaciones de eventos de S3 hacia EventBridge para auditar cambios en los buckets.",
+    "CKV_AWS_18": "Crear un bucket de registros de acceso y activar el server access logging de los 3 buckets.",
+    "CKV_AWS_86": "Registrar los accesos de CloudFront (logging v2 hacia CloudWatch Logs).",
+    "CKV_AWS_252": "Asociar a CloudTrail un topico SNS para avisos de entrega de archivos de auditoria.",
+    "CKV2_AWS_57": "Rotacion automatica del secreto con una Lambda de rotacion cada 30 dias (RNF 16).",
+    "CKV_AWS_144": "Replicar el bucket de auditoria de CloudTrail a la region secundaria.",
+    "CKV_AWS_174": "Solo en dev: sin dominio CloudFront usa TLSv1; en prod se usa TLSv1.2_2021."
+  },
+  "permitidos": {
+    "prod": [
+      "CKV2_AWS_57|aws_secretsmanager_secret.app",
+      "CKV2_AWS_62|aws_s3_bucket.cloudtrail",
+      "CKV2_AWS_62|aws_s3_bucket.versiones_worker",
+      "CKV2_AWS_62|aws_s3_bucket.web",
+      "CKV_AWS_144|aws_s3_bucket.cloudtrail",
+      "CKV_AWS_18|aws_s3_bucket.cloudtrail",
+      "CKV_AWS_18|aws_s3_bucket.versiones_worker",
+      "CKV_AWS_18|aws_s3_bucket.web",
+      "CKV_AWS_252|aws_cloudtrail.auditoria",
+      "CKV_AWS_272|aws_lambda_function.funcion[\"borrar-datos\"]",
+      "CKV_AWS_272|aws_lambda_function.funcion[\"crear-plan\"]",
+      "CKV_AWS_272|aws_lambda_function.funcion[\"enviar-correo\"]",
+      "CKV_AWS_272|aws_lambda_function.funcion[\"guardar-perfil\"]",
+      "CKV_AWS_272|aws_lambda_function.funcion[\"historial\"]",
+      "CKV_AWS_272|aws_lambda_function.funcion[\"obtener-perfil\"]",
+      "CKV_AWS_272|aws_lambda_function.funcion[\"obtener-plan\"]",
+      "CKV_AWS_272|aws_lambda_function.funcion[\"salud\"]",
+      "CKV_AWS_272|aws_lambda_function.funcion_secundaria",
+      "CKV_AWS_86|aws_cloudfront_distribution.web"
+    ],
+    "dev": [
+      "CKV2_AWS_57|aws_secretsmanager_secret.app",
+      "CKV2_AWS_62|aws_s3_bucket.cloudtrail",
+      "CKV2_AWS_62|aws_s3_bucket.versiones_worker",
+      "CKV2_AWS_62|aws_s3_bucket.web",
+      "CKV_AWS_144|aws_s3_bucket.cloudtrail",
+      "CKV_AWS_174|aws_cloudfront_distribution.web",
+      "CKV_AWS_18|aws_s3_bucket.cloudtrail",
+      "CKV_AWS_18|aws_s3_bucket.versiones_worker",
+      "CKV_AWS_18|aws_s3_bucket.web",
+      "CKV_AWS_252|aws_cloudtrail.auditoria",
+      "CKV_AWS_272|aws_lambda_function.funcion[\"borrar-datos\"]",
+      "CKV_AWS_272|aws_lambda_function.funcion[\"crear-plan\"]",
+      "CKV_AWS_272|aws_lambda_function.funcion[\"enviar-correo\"]",
+      "CKV_AWS_272|aws_lambda_function.funcion[\"guardar-perfil\"]",
+      "CKV_AWS_272|aws_lambda_function.funcion[\"historial\"]",
+      "CKV_AWS_272|aws_lambda_function.funcion[\"obtener-perfil\"]",
+      "CKV_AWS_272|aws_lambda_function.funcion[\"obtener-plan\"]",
+      "CKV_AWS_272|aws_lambda_function.funcion[\"salud\"]",
+      "CKV_AWS_272|aws_lambda_function.funcion_secundaria",
+      "CKV_AWS_86|aws_cloudfront_distribution.web"
+    ]
+  }
+}

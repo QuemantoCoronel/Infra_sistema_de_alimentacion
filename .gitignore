@@ -37,3 +37,4 @@ cells_export.txt
 tfplan
 terraform/build/
 terraform/backend.hcl
+reportes-checkov/

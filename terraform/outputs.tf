@@ -113,3 +113,8 @@ output "cloudtrail_name" {
   description = "Nombre del trail de auditoría en AWS CloudTrail"
   value       = aws_cloudtrail.auditoria.name
 }
+
+output "servidores_dns" {
+  description = "Servidores de nombres de la zona de Route 53: se copian en el registrador del dominio para delegarlo"
+  value       = var.dominio != "" && var.crear_zona_route53 ? aws_route53_zone.principal[0].name_servers : null
+}

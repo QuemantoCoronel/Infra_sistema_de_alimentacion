@@ -94,12 +94,69 @@ variable "worker_max_instancias" {
   default     = 7
 }
 
+variable "worker_conexiones" {
+  description = "Planes que cada EC2 del worker procesa a la vez (daemon sqsd, HttpConnections)"
+  type        = number
+  default     = 2
+}
+
+variable "zonas_worker" {
+  description = "Letras de las zonas de disponibilidad del worker (en el diagrama: sa-east-1a y sa-east-1b)"
+  type        = list(string)
+  default     = ["a", "b"]
+}
+
+variable "lambda_concurrencia_reservada" {
+  description = "Ejecuciones simultáneas reservadas (y máximas) para cada Lambda de la API"
+  type        = number
+  default     = 20
+}
+
 variable "vpc_cidr" {
   description = "Rango de direcciones de la VPC del worker"
   type        = string
   default     = "10.20.0.0/16"
 }
 
+variable "dias_retencion_logs" {
+  description = "Días que se guardan los registros en CloudWatch (RNF 19: 30 días)"
+  type        = number
+  default     = 30
+}
+
+variable "api_limite_rps" {
+  description = "Solicitudes por segundo que acepta la API antes de responder 429 (RNF 11: 1000)"
+  type        = number
+  default     = 1000
+}
+
+variable "api_rafaga" {
+  description = "Ráfaga máxima de solicitudes que acepta la API por encima del límite por segundo"
+  type        = number
+  default     = 2000
+}
+
+variable "presupuesto_mensual_usd" {
+  description = "Presupuesto mensual del entorno en dólares; avisa al 60 % y 80 % del gasto real y al 100 % del pronóstico"
+  type        = number
+  default     = 15
+}
+
+variable "presupuesto_por_etiqueta" {
+  description = "Si es true el presupuesto cuenta solo lo etiquetado con este entorno (requiere activar la etiqueta Entorno en Billing)"
+  type        = bool
+  default     = false
+}
+
 locals {
   nombre = "${var.prefijo}-${var.entorno}"
+
+  # Etiquetas que llevan todos los recursos: permiten ver el costo por proyecto, entorno y equipo (FinOps)
+  etiquetas = {
+    Proyecto    = "sistema-recomendacion-alimenticia"
+    Entorno     = var.entorno
+    Equipo      = "grupo1-ic-upao"
+    CentroCosto = "nutriperu-${var.entorno}"
+    Gestionado  = "terraform"
+  }
 }

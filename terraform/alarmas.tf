@@ -1,7 +1,43 @@
 # Tópico SNS para centralizar las alertas operativas de la infraestructura
 resource "aws_sns_topic" "alarmas" {
   name              = "${local.nombre}-alarmas"
-  kms_master_key_id = "alias/aws/sns"
+  kms_master_key_id = aws_kms_key.principal.arn
+}
+
+# Quién puede publicar en el tópico: la cuenta, CloudWatch (alarmas) y EventBridge (fallos de AWS Backup)
+data "aws_iam_policy_document" "alarmas" {
+  statement {
+    sid       = "PublicarDesdeLaCuenta"
+    actions   = ["sns:Publish", "sns:Subscribe", "sns:GetTopicAttributes", "sns:SetTopicAttributes", "sns:ListSubscriptionsByTopic"]
+    resources = [aws_sns_topic.alarmas.arn]
+
+    principals {
+      type        = "AWS"
+      identifiers = ["arn:aws:iam::${data.aws_caller_identity.actual.account_id}:root"]
+    }
+  }
+
+  statement {
+    sid       = "PublicarDesdeCloudWatchYEventBridge"
+    actions   = ["sns:Publish"]
+    resources = [aws_sns_topic.alarmas.arn]
+
+    principals {
+      type        = "Service"
+      identifiers = ["cloudwatch.amazonaws.com", "events.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [data.aws_caller_identity.actual.account_id]
+    }
+  }
+}
+
+resource "aws_sns_topic_policy" "alarmas" {
+  arn    = aws_sns_topic.alarmas.arn
+  policy = data.aws_iam_policy_document.alarmas.json
 }
 
 resource "aws_sns_topic_subscription" "correo_alertas" {
@@ -35,14 +71,14 @@ resource "aws_cloudwatch_metric_alarm" "dlq_mensajes" {
 # Alarma 2: Retraso en el procesamiento de la cola SQS por parte del Worker en Elastic Beanstalk
 resource "aws_cloudwatch_metric_alarm" "worker_cola_retraso" {
   alarm_name          = "${local.nombre}-worker-cola-retraso"
-  alarm_description   = "Alerta cuando hay mensajes sin procesar por mas de 10 minutos en la cola del Worker Beanstalk"
+  alarm_description   = "Alerta cuando un pedido espera mas de 15 segundos en la cola del Worker Beanstalk"
   comparison_operator = "GreaterThanOrEqualToThreshold"
   evaluation_periods  = 1
   metric_name         = "ApproximateAgeOfOldestMessage"
   namespace           = "AWS/SQS"
   period              = 60
   statistic           = "Maximum"
-  threshold           = 600
+  threshold           = 15
   treat_missing_data  = "notBreaching"
 
   dimensions = {
@@ -68,6 +104,73 @@ resource "aws_cloudwatch_metric_alarm" "api_5xx" {
 
   dimensions = {
     ApiId = aws_apigatewayv2_api.http.id
+  }
+
+  alarm_actions = [aws_sns_topic.alarmas.arn]
+  ok_actions    = [aws_sns_topic.alarmas.arn]
+}
+
+resource "aws_cloudwatch_metric_alarm" "api_latencia_p95" {
+  alarm_name          = "${local.nombre}-api-latencia-p95"
+  alarm_description   = "Alerta cuando el p95 de la latencia de la API supera 500 ms"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 3
+  datapoints_to_alarm = 3
+  metric_name         = "Latency"
+  namespace           = "AWS/ApiGateway"
+  period              = 60
+  extended_statistic  = "p95"
+  threshold           = 500
+  treat_missing_data  = "notBreaching"
+
+  dimensions = {
+    ApiId = aws_apigatewayv2_api.http.id
+  }
+
+  alarm_actions = [aws_sns_topic.alarmas.arn]
+  ok_actions    = [aws_sns_topic.alarmas.arn]
+}
+
+resource "aws_cloudwatch_metric_alarm" "api_errores_porcentaje" {
+  alarm_name          = "${local.nombre}-api-errores-porcentaje"
+  alarm_description   = "Alerta cuando mas del 1 % de las peticiones a la API terminan en error 5xx"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 3
+  datapoints_to_alarm = 3
+  threshold           = 1
+  treat_missing_data  = "notBreaching"
+
+  metric_query {
+    id          = "porcentaje"
+    expression  = "IF(total > 0, 100 * errores / total, 0)"
+    label       = "Porcentaje de errores 5xx"
+    return_data = true
+  }
+
+  metric_query {
+    id = "errores"
+    metric {
+      metric_name = "5xx"
+      namespace   = "AWS/ApiGateway"
+      period      = 60
+      stat        = "Sum"
+      dimensions = {
+        ApiId = aws_apigatewayv2_api.http.id
+      }
+    }
+  }
+
+  metric_query {
+    id = "total"
+    metric {
+      metric_name = "Count"
+      namespace   = "AWS/ApiGateway"
+      period      = 60
+      stat        = "Sum"
+      dimensions = {
+        ApiId = aws_apigatewayv2_api.http.id
+      }
+    }
   }
 
   alarm_actions = [aws_sns_topic.alarmas.arn]
@@ -113,4 +216,45 @@ resource "aws_cloudwatch_metric_alarm" "correos_dlq" {
 
   alarm_actions = [aws_sns_topic.alarmas.arn]
   ok_actions    = [aws_sns_topic.alarmas.arn]
+}
+
+# RNF 15: más de 50 respuestas 4xx (401/403 de tokens inválidos o accesos negados) en 5 minutos
+resource "aws_cloudwatch_metric_alarm" "api_4xx" {
+  alarm_name          = "${local.nombre}-api-rechazos-4xx"
+  alarm_description   = "Alerta cuando la API rechaza mas de 50 solicitudes (401/403) en 5 minutos"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = 1
+  metric_name         = "4xx"
+  namespace           = "AWS/ApiGateway"
+  period              = 300
+  statistic           = "Sum"
+  threshold           = 50
+  treat_missing_data  = "notBreaching"
+
+  dimensions = {
+    ApiId = aws_apigatewayv2_api.http.id
+  }
+
+  alarm_actions = [aws_sns_topic.alarmas.arn]
+  ok_actions    = [aws_sns_topic.alarmas.arn]
+}
+
+# RNF 4: si falla una copia de AWS Backup (o su copia a la otra región) se avisa al equipo en minutos
+resource "aws_cloudwatch_event_rule" "backup_fallido" {
+  name        = "${local.nombre}-backup-fallido"
+  description = "Avisa por SNS cuando un respaldo o su copia a la region secundaria falla"
+
+  event_pattern = jsonencode({
+    source      = ["aws.backup"]
+    detail-type = ["Backup Job State Change", "Copy Job State Change"]
+    detail = {
+      state = ["FAILED", "ABORTED", "EXPIRED"]
+    }
+  })
+}
+
+resource "aws_cloudwatch_event_target" "backup_fallido" {
+  rule      = aws_cloudwatch_event_rule.backup_fallido.name
+  target_id = "AvisarEquipoSNS"
+  arn       = aws_sns_topic.alarmas.arn
 }

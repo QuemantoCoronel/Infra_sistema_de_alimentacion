@@ -1,0 +1,133 @@
+name: Revisión de cambios (PR)
+
+run-name: Revisión de ${{ github.head_ref }} hacia ${{ github.base_ref }}
+
+# RNF 21: todo cambio de infraestructura se revisa en un flujo automático antes de aplicarse.
+# No usa credenciales de AWS: revisa el código, la seguridad (Checkov + OPA) y el costo (Infracost).
+on:
+  pull_request:
+    branches:
+      - main
+      - development
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  formato-y-validacion:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v6
+
+      - name: Instalar Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.12.2
+
+      - name: Terraform fmt
+        run: terraform fmt -check -recursive
+
+      - name: Terraform init (sin estado remoto)
+        run: terraform init -backend=false -input=false
+
+      - name: Terraform validate
+        run: terraform validate
+
+  checkov:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        entorno: [prod, dev]
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Instalar Checkov y OPA
+        run: |
+          pip install --quiet checkov==3.4.11
+          curl -sSL -o /usr/local/bin/opa https://github.com/open-policy-agent/opa/releases/download/v1.4.2/opa_linux_amd64_static
+          chmod +x /usr/local/bin/opa
+
+      # Falla si hay un hallazgo nuevo, si la deuda crece o si el PR cambia Terraform sin resolver deuda
+      - name: Checkov + política de deuda técnica (${{ matrix.entorno }})
+        run: .github/scripts/revisar-checkov.sh ${{ matrix.entorno }} ${{ github.base_ref }}
+
+      - name: Guardar reportes de Checkov
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: checkov-${{ matrix.entorno }}
+          path: reportes-checkov/
+
+  costo:
+    runs-on: ubuntu-latest
+    env:
+      INFRACOST_API_KEY: ${{ secrets.INFRACOST_API_KEY }}
+    steps:
+      - name: Avisar si falta la clave de Infracost
+        if: env.INFRACOST_API_KEY == ''
+        run: echo "::warning::No está el secreto INFRACOST_API_KEY; se omite la estimación de costo."
+
+      - name: Checkout de la rama destino (costo actual)
+        if: env.INFRACOST_API_KEY != ''
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.base_ref }}
+          path: base
+
+      - name: Checkout del PR (costo propuesto)
+        if: env.INFRACOST_API_KEY != ''
+        uses: actions/checkout@v6
+        with:
+          path: pr
+
+      - name: Instalar Infracost
+        if: env.INFRACOST_API_KEY != ''
+        uses: infracost/actions/setup@v3
+        with:
+          api-key: ${{ secrets.INFRACOST_API_KEY }}
+
+      # Costo de producción, que es la configuración que se sustenta
+      - name: Costo de la rama destino
+        if: env.INFRACOST_API_KEY != ''
+        run: |
+          if [ -f base/terraform/prod.tfvars ]; then
+            infracost breakdown --path base/terraform \
+              --terraform-var-file prod.tfvars \
+              --usage-file pr/terraform/infracost-usage.yml \
+              --format json --out-file /tmp/infracost-base.json
+          else
+            infracost breakdown --path base/terraform \
+              --usage-file pr/terraform/infracost-usage.yml \
+              --format json --out-file /tmp/infracost-base.json
+          fi
+
+      - name: Diferencia de costo del PR
+        if: env.INFRACOST_API_KEY != ''
+        run: |
+          infracost breakdown --path pr/terraform \
+            --terraform-var-file prod.tfvars \
+            --usage-file pr/terraform/infracost-usage.yml \
+            --format table | tee -a "$GITHUB_STEP_SUMMARY"
+          infracost diff --path pr/terraform \
+            --terraform-var-file prod.tfvars \
+            --usage-file pr/terraform/infracost-usage.yml \
+            --compare-to /tmp/infracost-base.json \
+            --format json --out-file /tmp/infracost-diff.json
+
+      - name: Comentar el costo en el PR
+        if: env.INFRACOST_API_KEY != ''
+        run: |
+          infracost comment github --path /tmp/infracost-diff.json \
+            --repo "$GITHUB_REPOSITORY" \
+            --pull-request ${{ github.event.pull_request.number }} \
+            --github-token ${{ github.token }} \
+            --behavior update

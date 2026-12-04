@@ -8,8 +8,9 @@
         "acm:*",
         "apigateway:*",
         "autoscaling:*",
-        "backup:*",
         "backup-storage:*",
+        "backup:*",
+        "budgets:*",
         "cloudformation:*",
         "cloudfront:*",
         "cloudtrail:*",
@@ -21,9 +22,7 @@
         "elasticloadbalancing:*",
         "events:*",
         "iam:*",
-        "kms:CreateGrant",
-        "kms:DescribeKey",
-        "kms:ListAliases",
+        "kms:*",
         "lambda:*",
         "logs:*",
         "pipes:*",
@@ -40,4 +39,3 @@
     }
   ]
 }
-
