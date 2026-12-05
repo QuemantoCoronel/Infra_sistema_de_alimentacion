@@ -258,3 +258,89 @@ resource "aws_cloudwatch_event_target" "backup_fallido" {
   target_id = "AvisarEquipoSNS"
   arn       = aws_sns_topic.alarmas.arn
 }
+
+locals {
+  asg_worker = var.habilitar_beanstalk ? try(aws_elastic_beanstalk_environment.env[0].autoscaling_groups[0], "") : ""
+}
+
+resource "aws_cloudwatch_dashboard" "principal" {
+  dashboard_name = "${local.nombre}-panel"
+
+  dashboard_body = jsonencode({
+    widgets = concat([
+      {
+        type = "metric", x = 0, y = 0, width = 12, height = 6
+        properties = {
+          title  = "API: solicitudes y errores"
+          region = var.aws_region
+          stat   = "Sum"
+          period = 60
+          view   = "timeSeries"
+          metrics = [
+            ["AWS/ApiGateway", "Count", "ApiId", aws_apigatewayv2_api.http.id, { label = "Solicitudes" }],
+            [".", "4xx", ".", ".", { label = "4xx" }],
+            [".", "5xx", ".", ".", { label = "5xx" }]
+          ]
+        }
+      },
+      {
+        type = "metric", x = 12, y = 0, width = 12, height = 6
+        properties = {
+          title  = "API: latencia p95 (meta < 500 ms)"
+          region = var.aws_region
+          stat   = "p95"
+          period = 60
+          view   = "timeSeries"
+          metrics = [
+            ["AWS/ApiGateway", "Latency", "ApiId", aws_apigatewayv2_api.http.id, { label = "p95" }]
+          ]
+          annotations = { horizontal = [{ value = 500, label = "Alarma" }] }
+        }
+      },
+      {
+        type = "metric", x = 0, y = 6, width = 12, height = 6
+        properties = {
+          title  = "Cola de planes (SQS)"
+          region = var.aws_region
+          stat   = "Maximum"
+          period = 60
+          view   = "timeSeries"
+          metrics = [
+            ["AWS/SQS", "ApproximateNumberOfMessagesVisible", "QueueName", aws_sqs_queue.solicitudes.name, { label = "Mensajes en cola" }],
+            [".", "ApproximateAgeOfOldestMessage", ".", ".", { label = "Espera del más antiguo (s)", yAxis = "right" }],
+            [".", "ApproximateNumberOfMessagesVisible", ".", aws_sqs_queue.solicitudes_dlq.name, { label = "DLQ" }]
+          ]
+        }
+      },
+      {
+        type = "metric", x = 12, y = 6, width = 12, height = 6
+        properties = {
+          title  = "Lambdas: errores y duración"
+          region = var.aws_region
+          period = 60
+          view   = "timeSeries"
+          metrics = [
+            ["AWS/Lambda", "Errors", "FunctionName", aws_lambda_function.funcion["crear-plan"].function_name, { stat = "Sum", label = "Errores POST /planes" }],
+            [".", ".", ".", aws_lambda_function.funcion["enviar-correo"].function_name, { stat = "Sum", label = "Errores correo" }],
+            [".", "Duration", ".", aws_lambda_function.funcion["crear-plan"].function_name, { stat = "p95", label = "Duración p95 POST /planes (ms)", yAxis = "right" }]
+          ]
+        }
+      }
+      ], local.asg_worker == "" ? [] : [
+      {
+        type = "metric", x = 0, y = 12, width = 24, height = 6
+        properties = {
+          title  = "Worker Beanstalk: CPU (escala sobre 60 %)"
+          region = var.aws_region
+          stat   = "Average"
+          period = 60
+          view   = "timeSeries"
+          metrics = [
+            ["AWS/EC2", "CPUUtilization", "AutoScalingGroupName", local.asg_worker, { label = "CPU promedio" }]
+          ]
+          annotations = { horizontal = [{ value = 60, label = "Escala" }] }
+        }
+      }
+    ])
+  })
+}
