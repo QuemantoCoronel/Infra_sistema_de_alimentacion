@@ -21,7 +21,7 @@ api_rafaga                    = 2000
 # Dominio de producción. Route 53 queda "pendiente: sin dominio" en el diagrama: el código crea la zona,
 # los certificados (TLS 1.2) y los registros web y api, pero el apply solo termina cuando el dominio
 # esté comprado y delegado a los servidores de nombres que muestra la salida servidores_dns.
-dominio            = "nutriperu-grupo1.com"
+dominio            = "nutriperu-g1.click"
 crear_zona_route53 = true
 
 # Multirregión: etapa 4, PLANIFICADA en el diagrama; el código existe y se activa con true
