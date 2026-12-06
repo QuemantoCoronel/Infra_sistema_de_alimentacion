@@ -39,8 +39,25 @@ jobs:
           name: checkov-dev
           path: reportes-checkov/
 
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v6
+
+      - name: Instalar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar pytest
+        run: pip install --quiet pytest==8.3.3
+
+      - name: Pruebas unitarias de las Lambdas
+        run: python -m pytest tests -v
+
   terraform-apply:
-    needs: checkov
+    needs: [checkov, pruebas]
     runs-on: ubuntu-latest
     environment: dev
     defaults:
@@ -94,3 +111,18 @@ jobs:
 
       - name: Mostrar salidas
         run: terraform output
+
+      - name: Prueba de humo (GET /salud)
+        run: |
+          URL="$(terraform-bin output -raw prueba_salud)"
+          for intento in 1 2 3 4 5 6; do
+            CODIGO="$(curl -s -o /tmp/salud.json -w '%{http_code}' "$URL" || true)"
+            if [ "$CODIGO" = "200" ]; then
+              echo "GET /salud respondió 200: $(cat /tmp/salud.json)" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "Intento $intento: respondió $CODIGO, se reintenta en 10 s"
+            sleep 10
+          done
+          echo "::error::La API no respondió 200 en /salud"
+          exit 1

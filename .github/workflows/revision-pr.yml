@@ -38,6 +38,23 @@ jobs:
       - name: Terraform validate
         run: terraform validate
 
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v6
+
+      - name: Instalar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar pytest
+        run: pip install --quiet pytest==8.3.3
+
+      - name: Pruebas unitarias de las Lambdas
+        run: python -m pytest tests -v
+
   checkov:
     runs-on: ubuntu-latest
     strategy:
