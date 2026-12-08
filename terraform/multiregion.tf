@@ -1,5 +1,4 @@
-# Despliegue multirregión en la región secundaria (us-east-1) consumiendo las réplicas de DynamoDB Global Tables
-# (Se activa únicamente cuando var.habilitar_multiregion = true)
+# API y Lambdas de contingencia en us-east-1 (apagado por defecto; se activa con habilitar_multiregion)
 locals {
   funciones_secundarias = var.habilitar_multiregion ? {
     salud          = { handler = "salud.handler", timeout = 5, ruta = "GET /salud", protegida = false }
@@ -30,7 +29,7 @@ resource "aws_lambda_function" "funcion_secundaria" {
   function_name = "${local.nombre}-${each.key}"
   role          = aws_iam_role.lambda[each.key].arn
 
-  # Tope de ejecuciones a la vez: protege la cuota de la cuenta y el costo si alguien abusa de una ruta
+  # Mismo tope de concurrencia que en la región principal
   reserved_concurrent_executions = var.lambda_concurrencia_reservada
   runtime                        = "python3.11"
   handler                        = each.value.handler

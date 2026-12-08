@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Checkov corre en cada despliegue: si aparece un hallazgo nuevo o crece la deuda, no se despliega
+  # Bloquea el despliegue si Checkov detecta un hallazgo nuevo o sube la deuda
   checkov:
     runs-on: ubuntu-latest
     steps:
@@ -77,8 +77,7 @@ jobs:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION || 'sa-east-1' }}
 
-      # El rol ya no se modifica a sí mismo: un pipeline que puede cambiar sus propios permisos
-      # puede darse cualquier permiso. La política se actualiza a mano (terraform/politica-github-actions.json).
+      # La política del rol OIDC no se modifica desde el pipeline por seguridad
       - name: Comprobar la identidad asumida
         run: aws sts get-caller-identity
 
