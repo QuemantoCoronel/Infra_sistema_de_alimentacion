@@ -1,4 +1,4 @@
-# 1. AWS Secrets Manager: almacena secretos de aplicación y claves de API (ej. Gemini LLM)
+# Secrets Manager: claves de la aplicación (por ejemplo, la de Gemini).
 resource "aws_secretsmanager_secret" "app" {
   name                    = "${local.nombre}-secretos-app"
   description             = "Secretos de configuracion e integracion LLM para NutriPeru"
@@ -15,7 +15,7 @@ resource "aws_secretsmanager_secret_version" "app" {
   })
 }
 
-# 2. AWS Backup: respaldos automatizados para las tablas de DynamoDB (planes y perfiles)
+# AWS Backup: respaldos de las tablas de planes y perfiles.
 resource "aws_backup_vault" "principal" {
   name          = "${local.nombre}-backup-vault"
   kms_key_arn   = aws_kms_key.principal.arn
@@ -99,7 +99,7 @@ resource "aws_backup_selection" "tablas" {
   ]
 }
 
-# 3. AWS CloudTrail: auditoría de llamadas a la API de AWS en un bucket S3 dedicado
+# CloudTrail: auditoría de la cuenta en un bucket S3 propio.
 resource "aws_s3_bucket" "cloudtrail" {
   bucket        = "${local.nombre}-cloudtrail-${data.aws_caller_identity.actual.account_id}"
   force_destroy = true
@@ -141,7 +141,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "cloudtrail" {
 
     filter {}
 
-    # La auditoría se guarda 90 días, lo mismo que el historial de eventos de la consola
+    # Se guarda 90 días.
     expiration {
       days = 90
     }
@@ -193,7 +193,7 @@ resource "aws_s3_bucket_policy" "cloudtrail" {
   policy = data.aws_iam_policy_document.cloudtrail_bucket.json
 }
 
-# La auditoría también llega a CloudWatch Logs (RNF 19: todos los registros en un monitoreo central)
+# También se envía a CloudWatch Logs (RNF 19).
 resource "aws_cloudwatch_log_group" "cloudtrail" {
   name              = "/aws/cloudtrail/${local.nombre}"
   retention_in_days = var.dias_retencion_logs

@@ -29,7 +29,7 @@ def handler(event, context):
 
     usuario_id, email = extraer_usuario(event, datos)
 
-    # Si faltan campos en el POST pero el usuario ya tiene perfil guardado, completar desde TABLA_PERFILES
+    # Si faltan datos, se completan con el perfil guardado.
     faltan_inicial = [c for c in ("peso", "talla", "edad", "sexo") if c not in datos]
     if faltan_inicial and usuario_id != "anonimo":
         perfil = tabla_perfiles.get_item(Key={"usuario_id": usuario_id}).get("Item")

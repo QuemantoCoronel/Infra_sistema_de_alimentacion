@@ -1,4 +1,4 @@
-# Bucket S3 privado donde se aloja el frontend estático de NutriPerú
+# Bucket privado con la web.
 resource "aws_s3_bucket" "web" {
   bucket        = "${local.nombre}-web-${data.aws_caller_identity.actual.account_id}"
   force_destroy = true
@@ -13,7 +13,7 @@ resource "aws_s3_bucket_public_access_block" "web" {
   restrict_public_buckets = true
 }
 
-# Versionado: si se sube una versión rota de la web se puede volver a la anterior
+# Versionado para poder volver a una versión anterior de la web.
 resource "aws_s3_bucket_versioning" "web" {
   bucket = aws_s3_bucket.web.id
   versioning_configuration {
@@ -54,7 +54,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "web" {
   depends_on = [aws_s3_bucket_versioning.web]
 }
 
-# Origin Access Control (OAC) para que solo CloudFront pueda leer del bucket S3
+# Solo CloudFront puede leer el bucket.
 resource "aws_cloudfront_origin_access_control" "web" {
   name                              = "${local.nombre}-web-oac"
   description                       = "Control de acceso de origen para el bucket S3 de la web"
@@ -98,8 +98,7 @@ resource "aws_s3_object" "ingredientes_json" {
   content      = jsonencode(local.ingredientes_por_categoria)
 }
 
-# Cliente JS inyectado dinámicamente que conecta las páginas HTML con las rutas de API Gateway
-# (GET /salud, GET /perfil, PUT /perfil, POST /planes, GET /planes/{id}, GET /historial, DELETE /datos)
+# Cliente JS que conecta las páginas con la API.
 resource "aws_s3_object" "config_js" {
   bucket       = aws_s3_bucket.web.id
   key          = "config.js"
@@ -308,7 +307,7 @@ resource "aws_s3_object" "config_js" {
   EOT
 }
 
-# Función de CloudFront para resolver rutas limpias (/perfil -> /perfil.html, /static/style.css -> /style.css)
+# Rutas limpias: /perfil -> /perfil.html.
 resource "aws_cloudfront_function" "rutas_limpias" {
   name    = "${local.nombre}-rutas-limpias"
   runtime = "cloudfront-js-2.0"
@@ -330,7 +329,7 @@ resource "aws_cloudfront_function" "rutas_limpias" {
   EOT
 }
 
-# Distribución global de CloudFront protegida con AWS WAFv2
+# Distribución de CloudFront con el WAF.
 resource "aws_cloudfront_distribution" "web" {
   enabled             = true
   is_ipv6_enabled     = true
@@ -356,7 +355,7 @@ resource "aws_cloudfront_distribution" "web" {
     viewer_protocol_policy = "redirect-to-https"
     compress               = true
 
-    # Cabeceras de seguridad administradas por AWS (HSTS, X-Frame-Options, etc.)
+    # Cabeceras de seguridad de AWS (HSTS, X-Frame-Options, etc.).
     response_headers_policy_id = data.aws_cloudfront_response_headers_policy.seguridad.id
 
     forwarded_values {
@@ -378,8 +377,8 @@ resource "aws_cloudfront_distribution" "web" {
     }
   }
 
-  # Con dominio propio (producción): certificado de ACM y solo TLS 1.2 o superior (RNF 13).
-  # Sin dominio (desarrollo): certificado por defecto de *.cloudfront.net.
+  # Con dominio: certificado de ACM y TLS 1.2 o superior (RNF 13).
+  # Sin dominio: el certificado de *.cloudfront.net.
   viewer_certificate {
     cloudfront_default_certificate = var.dominio == ""
     acm_certificate_arn            = var.dominio != "" ? aws_acm_certificate_validation.web[0].certificate_arn : null

@@ -17,7 +17,7 @@ def respuesta(codigo, cuerpo):
 
 
 def extraer_usuario(event, datos_cuerpo=None):
-    """Extrae usuario_id y email del token JWT de Cognito (o del cuerpo/query como respaldo)."""
+    """Usuario y email del token de Cognito; sin token, del cuerpo o la query."""
     claims = (
         (event.get("requestContext") or {})
         .get("authorizer", {})
