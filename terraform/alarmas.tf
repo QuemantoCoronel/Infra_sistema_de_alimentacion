@@ -1,10 +1,8 @@
-# Tópico SNS para centralizar las alertas operativas de la infraestructura
 resource "aws_sns_topic" "alarmas" {
   name              = "${local.nombre}-alarmas"
   kms_master_key_id = aws_kms_key.principal.arn
 }
 
-# Quién puede publicar en el tópico: la cuenta, CloudWatch (alarmas) y EventBridge (fallos de AWS Backup)
 data "aws_iam_policy_document" "alarmas" {
   statement {
     sid       = "PublicarDesdeLaCuenta"
@@ -47,7 +45,6 @@ resource "aws_sns_topic_subscription" "correo_alertas" {
   endpoint  = var.correo_alertas
 }
 
-# Alarma 1: Mensajes acumulados en la cola de errores (DLQ)
 resource "aws_cloudwatch_metric_alarm" "dlq_mensajes" {
   alarm_name          = "${local.nombre}-dlq-mensajes-visibles"
   alarm_description   = "Alerta cuando una solicitud supera el maximo de intentos en el worker y cae en la DLQ"
@@ -68,7 +65,6 @@ resource "aws_cloudwatch_metric_alarm" "dlq_mensajes" {
   ok_actions    = [aws_sns_topic.alarmas.arn]
 }
 
-# Alarma 2: Retraso en el procesamiento de la cola SQS por parte del Worker en Elastic Beanstalk
 resource "aws_cloudwatch_metric_alarm" "worker_cola_retraso" {
   alarm_name          = "${local.nombre}-worker-cola-retraso"
   alarm_description   = "Alerta cuando un pedido espera mas de 15 segundos en la cola del Worker Beanstalk"
@@ -89,7 +85,6 @@ resource "aws_cloudwatch_metric_alarm" "worker_cola_retraso" {
   ok_actions    = [aws_sns_topic.alarmas.arn]
 }
 
-# Alarma 3: Errores 5xx en el API Gateway principal
 resource "aws_cloudwatch_metric_alarm" "api_5xx" {
   alarm_name          = "${local.nombre}-api-errores-5xx"
   alarm_description   = "Alerta cuando la API HTTP devuelve errores de servidor 5xx"
@@ -177,7 +172,6 @@ resource "aws_cloudwatch_metric_alarm" "api_errores_porcentaje" {
   ok_actions    = [aws_sns_topic.alarmas.arn]
 }
 
-# Alarma 4: Errores en la Lambda de notificaciones por correo (SES)
 resource "aws_cloudwatch_metric_alarm" "correo_errores" {
   alarm_name          = "${local.nombre}-correo-ses-errores"
   alarm_description   = "Alerta cuando falla la función Lambda de envío de correos con SES"
@@ -218,7 +212,7 @@ resource "aws_cloudwatch_metric_alarm" "correos_dlq" {
   ok_actions    = [aws_sns_topic.alarmas.arn]
 }
 
-# RNF 15: más de 50 respuestas 4xx (401/403 de tokens inválidos o accesos negados) en 5 minutos
+# RNF 15: más de 50 respuestas 4xx en 5 minutos.
 resource "aws_cloudwatch_metric_alarm" "api_4xx" {
   alarm_name          = "${local.nombre}-api-rechazos-4xx"
   alarm_description   = "Alerta cuando la API rechaza mas de 50 solicitudes (401/403) en 5 minutos"
@@ -239,7 +233,6 @@ resource "aws_cloudwatch_metric_alarm" "api_4xx" {
   ok_actions    = [aws_sns_topic.alarmas.arn]
 }
 
-# RNF 4: si falla una copia de AWS Backup (o su copia a la otra región) se avisa al equipo en minutos
 resource "aws_cloudwatch_event_rule" "backup_fallido" {
   name        = "${local.nombre}-backup-fallido"
   description = "Avisa por SNS cuando un respaldo o su copia a la region secundaria falla"

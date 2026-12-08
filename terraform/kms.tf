@@ -1,7 +1,4 @@
-# Llaves propias de KMS (CMK) para cifrar los datos de salud, los respaldos, los secretos y los registros.
-# El informe dice que KMS protege la base de datos y los backups: con estas llaves el equipo controla
-# quien puede usarlas, las rota cada año y puede desactivarlas si se compromete una credencial.
-# Hay una llave en la región principal y otra en la secundaria (copia de AWS Backup y réplica de Global Tables).
+# Una llave por región para datos, respaldos y registros.
 
 locals {
   regiones_kms = {
@@ -16,7 +13,7 @@ data "aws_iam_policy_document" "kms" {
   # checkov:skip=CKV_AWS_111:Es la politica de una llave KMS: el recurso "*" significa "esta misma llave"; el uso por servicios esta limitado con kms:ViaService, kms:CallerAccount y aws:SourceAccount
   # checkov:skip=CKV_AWS_356:Es la politica de una llave KMS: en una politica de llave el recurso solo puede ser "*" y se refiere a la propia llave
 
-  # La cuenta administra la llave con políticas IAM (sin esto nadie podría cambiarla ni borrarla)
+  # Permite administrar la llave mediante IAM.
   statement {
     sid       = "AdministracionDeLaCuenta"
     actions   = ["kms:*"]
@@ -28,8 +25,7 @@ data "aws_iam_policy_document" "kms" {
     }
   }
 
-  # DynamoDB, Secrets Manager y AWS Backup usan la llave en nombre de quien los llama,
-  # solo desde esta cuenta y solo a través de esos servicios (igual que las llaves administradas por AWS)
+  # Uso limitado a servicios de esta cuenta.
   statement {
     sid = "UsoAtravesDeServiciosDeDatos"
     actions = [
@@ -65,7 +61,6 @@ data "aws_iam_policy_document" "kms" {
     }
   }
 
-  # CloudWatch Logs cifra los grupos de logs de las Lambdas, la API y la VPC
   statement {
     sid = "CloudWatchLogs"
     actions = [
@@ -89,7 +84,6 @@ data "aws_iam_policy_document" "kms" {
     }
   }
 
-  # CloudWatch (alarmas) y EventBridge (fallos de Backup) publican en el tópico SNS cifrado con esta llave
   statement {
     sid       = "AlarmasPublicanEnSNS"
     actions   = ["kms:Decrypt", "kms:GenerateDataKey*"]
@@ -107,7 +101,6 @@ data "aws_iam_policy_document" "kms" {
     }
   }
 
-  # CloudFront (OAC) descifra los archivos de la web guardados en S3 con esta llave
   statement {
     sid       = "CloudFrontLeeLaWeb"
     actions   = ["kms:Decrypt"]
@@ -125,7 +118,6 @@ data "aws_iam_policy_document" "kms" {
     }
   }
 
-  # CloudTrail cifra los archivos de auditoría que deja en S3
   statement {
     sid       = "CloudTrailCifraAuditoria"
     actions   = ["kms:GenerateDataKey*", "kms:DescribeKey"]

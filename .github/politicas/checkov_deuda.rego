@@ -1,17 +1,5 @@
-# Política de deuda técnica de Checkov (se evalúa con OPA en cada PR y antes de cada despliegue).
-#
-# Entrada (la arma .github/scripts/revisar-checkov.sh):
-#   entorno         "prod" o "dev"
-#   fallas          hallazgos que Checkov encontró ahora: ["CHECK_ID|recurso", ...]
-#   deuda           terraform/checkov-deuda.json de esta rama
-#   deuda_base      terraform/checkov-deuda.json de la rama destino del PR (null si no existe o no es PR)
-#   toco_terraform  true si el PR cambia archivos .tf o .tfvars
-#
-# Reglas:
-#   1. No se aceptan hallazgos nuevos: todo lo que falla debe estar en la lista de deuda.
-#   2. La lista de deuda no puede crecer respecto a la rama destino.
-#   3. Un PR que cambia Terraform debe resolver al menos "reduccion_minima_por_pr" hallazgos.
-#   4. Lo que ya se resolvió debe salir de la lista (así la deuda registrada es la real).
+# La entrada la prepara .github/scripts/revisar-checkov.sh.
+# La deuda permitida está en terraform/checkov-deuda.json.
 package checkov.deuda
 
 import rego.v1

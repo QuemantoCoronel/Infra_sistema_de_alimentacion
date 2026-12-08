@@ -1,6 +1,5 @@
 data "aws_caller_identity" "actual" {}
 
-# Asunción de rol para funciones AWS Lambda
 data "aws_iam_policy_document" "lambda_assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -11,7 +10,7 @@ data "aws_iam_policy_document" "lambda_assume" {
   }
 }
 
-# Un rol de ejecución IAM independiente por cada función Lambda (principio de mínimo privilegio)
+# Permisos separados por Lambda.
 resource "aws_iam_role" "lambda" {
   for_each           = local.funciones
   name               = "${local.nombre}-role-${each.key}"
@@ -156,7 +155,6 @@ resource "aws_iam_role_policy" "lambda" {
   policy   = data.aws_iam_policy_document.lambda_por_funcion[each.key].json
 }
 
-# Rol de ejecución para EventBridge Pipes (DynamoDB Stream -> EventBridge Bus)
 data "aws_iam_policy_document" "pipes_assume" {
   statement {
     actions = ["sts:AssumeRole"]

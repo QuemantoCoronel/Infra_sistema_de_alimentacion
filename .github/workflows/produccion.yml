@@ -2,10 +2,7 @@ name: Producción (plan, apply o destroy)
 
 run-name: ${{ github.actor }} ejecuta ${{ inputs.accion }} en producción
 
-# Producción está definida en código (terraform/prod.tfvars) aunque no quede encendida.
-# - plan: muestra lo que se crearía y lo que se borraría, sin tocar nada. Se lanza desde la rama
-#   development, porque usa el mismo rol OIDC de dev (solo lectura en la práctica: no aplica cambios).
-# - apply / destroy: necesitan el environment "prod" (con aprobación) y escribir "produccion".
+# plan usa dev; apply y destroy usan prod y piden confirmar con "produccion".
 on:
   workflow_dispatch:
     inputs:
@@ -91,7 +88,7 @@ jobs:
         with:
           terraform_version: 1.12.2
 
-      # Estado separado del de dev: los dos entornos nunca comparten recursos ni bloqueo
+      # Estado independiente de dev.
       - name: Terraform init (estado remoto de producción en S3)
         run: |
           terraform init -input=false \

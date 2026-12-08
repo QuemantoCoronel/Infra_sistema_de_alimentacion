@@ -12,12 +12,10 @@ terraform {
     }
   }
 
-  # El bucket, la clave y la región se pasan en "terraform init"
-  # (desde GitHub Actions o desde backend.hcl en local).
+  # El backend se configura en terraform init, desde Actions o backend.hcl.
   backend "s3" {}
 }
 
-# Región principal: São Paulo (sa-east-1)
 provider "aws" {
   region = var.aws_region
 
@@ -26,7 +24,6 @@ provider "aws" {
   }
 }
 
-# Región secundaria para multirregión (Global Tables y API de respaldo)
 provider "aws" {
   alias  = "secundaria"
   region = var.aws_region_secundaria
@@ -36,7 +33,7 @@ provider "aws" {
   }
 }
 
-# Proveedor en us-east-1 requerido por AWS para WAFv2 global de CloudFront
+# WAF de CloudFront requiere us-east-1.
 provider "aws" {
   alias  = "us_east_1"
   region = "us-east-1"
