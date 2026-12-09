@@ -414,3 +414,8 @@ resource "aws_s3_bucket_policy" "web" {
 data "aws_cloudfront_response_headers_policy" "seguridad" {
   name = "Managed-SecurityHeadersPolicy"
 }
+
+resource "aws_s3_bucket_notification" "web" {
+  bucket      = aws_s3_bucket.web.id
+  eventbridge = true
+}

@@ -249,3 +249,8 @@ resource "aws_cloudtrail" "auditoria" {
   depends_on = [aws_s3_bucket_policy.cloudtrail, aws_iam_role_policy.cloudtrail_logs]
 }
 
+
+resource "aws_s3_bucket_notification" "cloudtrail" {
+  bucket      = aws_s3_bucket.cloudtrail.id
+  eventbridge = true
+}

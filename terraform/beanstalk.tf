@@ -287,3 +287,8 @@ resource "aws_elastic_beanstalk_environment" "env" {
 
   depends_on = [aws_route_table_association.publica]
 }
+
+resource "aws_s3_bucket_notification" "versiones_worker" {
+  bucket      = aws_s3_bucket.versiones_worker.id
+  eventbridge = true
+}
