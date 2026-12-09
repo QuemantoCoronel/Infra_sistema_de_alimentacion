@@ -12,10 +12,10 @@ tabla_planes = dynamodb.Table(os.environ["TABLA_PLANES"])
 def handler(event, context):
     usuario_id, _ = extraer_usuario(event)
 
-    # 1. Eliminar perfil de la tabla de perfiles
+    # Borra el perfil
     tabla_perfiles.delete_item(Key={"usuario_id": usuario_id})
 
-    # 2. Consultar y eliminar todos los planes del usuario
+    # Borra todos los planes del usuario
     planes = tabla_planes.query(
         IndexName="usuario-index",
         KeyConditionExpression=Key("usuario_id").eq(usuario_id),

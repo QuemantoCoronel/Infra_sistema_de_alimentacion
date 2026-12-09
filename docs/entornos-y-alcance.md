@@ -11,7 +11,7 @@ Todo el Terraform está en la carpeta `terraform/`, sin módulos y sin una carpe
 | Planes a la vez por EC2 | 2 | 3 | 7 × 3 = 21 cubre la concurrencia de la etapa 2 (20, RNF 12) |
 | Ejecuciones reservadas por Lambda | 20 | 100 | Tope de costo y de cuota en dev |
 | Límite de la API | 50 solicitudes/s | 1000 solicitudes/s (RNF 11) | Una prueba en dev no puede disparar el costo |
-| Dominio y certificado | Sin dominio: `*.cloudfront.net` | `nutriperu-grupo1.com` con ACM y TLS 1.2 | Ver la sección de Route 53 |
+| Dominio y certificado | Sin dominio: `*.cloudfront.net` | `nutriperu-g1.click` con ACM y TLS 1.2 | Ver la sección de Route 53 |
 | Multirregión (etapa 4) | Apagada | Apagada | En el diagrama la etapa 4 está planificada; el código existe y se activa con `habilitar_multiregion = true` |
 | Presupuesto mensual | 15 US$ | 60 US$ | Avisos al 60 % y 80 % del gasto real |
 

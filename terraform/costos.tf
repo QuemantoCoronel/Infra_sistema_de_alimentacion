@@ -1,5 +1,3 @@
-# Control de costos (FinOps): presupuesto mensual por entorno con avisos al 60 % y 80 % del gasto real
-# y al 100 % del gasto pronosticado. La estimación antes de desplegar la hace Infracost en cada PR.
 locals {
   correo_presupuesto = var.correo_alertas != "" ? var.correo_alertas : var.correo_remitente
 }
@@ -11,7 +9,7 @@ resource "aws_budgets_budget" "mensual" {
   limit_unit   = "USD"
   time_unit    = "MONTHLY"
 
-  # Con la etiqueta Entorno activada en Billing, cada entorno ve solo su gasto
+  # Requiere activar la etiqueta Entorno en Billing.
   dynamic "cost_filter" {
     for_each = var.presupuesto_por_etiqueta ? [1] : []
     content {

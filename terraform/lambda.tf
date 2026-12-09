@@ -1,5 +1,4 @@
-# Una función Lambda atómica por ruta de API Gateway + la función de correos con SES
-# (El motor pesado PuLP + K-Means se ejecuta en el Worker de AWS Elastic Beanstalk)
+# Una Lambda por ruta de la API más la función de correos (el motor pesado corre en Beanstalk)
 locals {
   funciones = {
     salud          = { handler = "salud.handler", timeout = 5, memoria = 128 }
@@ -36,7 +35,7 @@ resource "aws_lambda_function" "funcion" {
   function_name = "${local.nombre}-${each.key}"
   role          = aws_iam_role.lambda[each.key].arn
 
-  # Tope de ejecuciones a la vez: protege la cuota de la cuenta y el costo si alguien abusa de una ruta
+  # Tope de ejecuciones simultáneas para proteger la cuota de la cuenta y el costo
   reserved_concurrent_executions = var.lambda_concurrencia_reservada
   runtime                        = "python3.11"
   handler                        = each.value.handler

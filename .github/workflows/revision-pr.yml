@@ -2,8 +2,7 @@ name: Revisión de cambios (PR)
 
 run-name: Revisión de ${{ github.head_ref }} hacia ${{ github.base_ref }}
 
-# RNF 21: todo cambio de infraestructura se revisa en un flujo automático antes de aplicarse.
-# No usa credenciales de AWS: revisa el código, la seguridad (Checkov + OPA) y el costo (Infracost).
+# Revisa formato, pruebas, Checkov + OPA e Infracost antes de hacer merge (RNF 21)
 on:
   pull_request:
     branches:
@@ -38,6 +37,23 @@ jobs:
       - name: Terraform validate
         run: terraform validate
 
+  pruebas:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v6
+
+      - name: Instalar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar pytest
+        run: pip install --quiet pytest==8.3.3
+
+      - name: Pruebas unitarias de las Lambdas
+        run: python -m pytest tests -v
+
   checkov:
     runs-on: ubuntu-latest
     strategy:
@@ -56,7 +72,7 @@ jobs:
           curl -sSL -o /usr/local/bin/opa https://github.com/open-policy-agent/opa/releases/download/v1.4.2/opa_linux_amd64_static
           chmod +x /usr/local/bin/opa
 
-      # Falla si hay un hallazgo nuevo, si la deuda crece o si el PR cambia Terraform sin resolver deuda
+      # Falla si hay un hallazgo nuevo o si el cambio en Terraform aumenta la deuda
       - name: Checkov + política de deuda técnica (${{ matrix.entorno }})
         run: .github/scripts/revisar-checkov.sh ${{ matrix.entorno }} ${{ github.base_ref }}
 
@@ -95,7 +111,7 @@ jobs:
         with:
           api-key: ${{ secrets.INFRACOST_API_KEY }}
 
-      # Costo de producción, que es la configuración que se sustenta
+      # Estima el costo sobre prod.tfvars, que es el entorno de referencia
       - name: Costo de la rama destino
         if: env.INFRACOST_API_KEY != ''
         run: |
