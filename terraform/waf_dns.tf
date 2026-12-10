@@ -1,4 +1,4 @@
-# Firewall de aplicaciones web (AWS WAFv2) asociado a CloudFront (reside en us-east-1)
+# WAF de CloudFront (tiene que estar en us-east-1).
 resource "aws_wafv2_web_acl" "web" {
   provider    = aws.us_east_1
   name        = "${local.nombre}-waf-web"
@@ -9,7 +9,7 @@ resource "aws_wafv2_web_acl" "web" {
     allow {}
   }
 
-  # Regla 1: Limitación de tasa a 10 000 peticiones por IP cada 5 minutos (según el informe)
+  # Regla 1: máximo 10 000 solicitudes por IP cada 5 minutos.
   rule {
     name     = "LimitePeticionesPorIP"
     priority = 1
@@ -32,7 +32,7 @@ resource "aws_wafv2_web_acl" "web" {
     }
   }
 
-  # Regla 2: Reglas administradas por AWS (OWASP Top 10 / Common Rule Set)
+  # Regla 2: reglas comunes de AWS (OWASP).
   rule {
     name     = "AWSManagedRulesCommonRuleSet"
     priority = 2
@@ -55,7 +55,7 @@ resource "aws_wafv2_web_acl" "web" {
     }
   }
 
-  # Regla 3: Bloqueo de entradas maliciosas conocidas
+  # Regla 3: entradas maliciosas conocidas.
   rule {
     name     = "AWSManagedRulesKnownBadInputsRuleSet"
     priority = 3
@@ -78,7 +78,7 @@ resource "aws_wafv2_web_acl" "web" {
     }
   }
 
-  # Regla 4: Bloqueo de IP anónimas (Tor, proxies y VPN públicas) usadas para esconder ataques
+  # Regla 4: IP anónimas (Tor, proxies y VPN).
   rule {
     name     = "AWSManagedRulesAnonymousIpList"
     priority = 4
@@ -108,7 +108,7 @@ resource "aws_wafv2_web_acl" "web" {
   }
 }
 
-# Registro de las solicitudes que bloquea el WAF (el nombre debe empezar con aws-waf-logs-)
+# Logs del WAF (el nombre debe empezar con aws-waf-logs-).
 resource "aws_cloudwatch_log_group" "waf" {
   provider          = aws.us_east_1
   name              = "aws-waf-logs-${local.nombre}-web"
@@ -122,7 +122,7 @@ resource "aws_wafv2_web_acl_logging_configuration" "web" {
   resource_arn            = aws_wafv2_web_acl.web.arn
   log_destination_configs = [aws_cloudwatch_log_group.waf.arn]
 
-  # Solo se guardan las solicitudes bloqueadas, que son las que sirven para investigar un ataque
+  # Solo se guardan las solicitudes bloqueadas.
   logging_filter {
     default_behavior = "DROP"
 
@@ -139,7 +139,7 @@ resource "aws_wafv2_web_acl_logging_configuration" "web" {
   }
 }
 
-# Health Checks de Route 53 para monitorear la salud de la región principal (São Paulo) y secundaria
+# Health checks de la API en cada región.
 resource "aws_route53_health_check" "api_primaria" {
   fqdn              = replace(aws_apigatewayv2_api.http.api_endpoint, "https://", "")
   port              = 443
@@ -167,14 +167,14 @@ resource "aws_route53_health_check" "api_secundaria" {
   }
 }
 
-# Zona hospedada, certificado ACM y Custom Domain en API Gateway cuando se configura var.dominio
+# Zona, certificados y dominio de la API cuando hay var.dominio.
 resource "aws_route53_zone" "principal" {
   count = var.dominio != "" && var.crear_zona_route53 ? 1 : 0
   name  = var.dominio
   # checkov:skip=CKV2_AWS_38:DNSSEC necesita publicar el registro DS en el registrador del dominio, que aun no se compra (Route 53 figura como pendiente en el diagrama); se activa junto con la delegacion del dominio
 }
 
-# Registro de las consultas DNS de la zona (Route 53 solo los escribe en us-east-1)
+# Logs de consultas DNS (Route 53 solo los escribe en us-east-1).
 resource "aws_cloudwatch_log_group" "consultas_dns" {
   provider          = aws.us_east_1
   count             = var.dominio != "" && var.crear_zona_route53 ? 1 : 0
@@ -251,7 +251,7 @@ resource "aws_route53_record" "web_ipv6" {
   }
 }
 
-# Certificado de la web para CloudFront (AWS exige que esté en us-east-1)
+# Certificado de la web (CloudFront lo pide en us-east-1).
 resource "aws_acm_certificate" "web" {
   provider          = aws.us_east_1
   count             = var.dominio != "" ? 1 : 0
@@ -287,7 +287,7 @@ resource "aws_acm_certificate_validation" "web" {
   validation_record_fqdns = [for r in aws_route53_record.validacion_acm_web : r.fqdn]
 }
 
-# Certificado ACM y Custom Domain Name en API Gateway (requerido para enrutar api.<dominio> a API Gateway)
+# Certificado y dominio propio de la API (api.<dominio>).
 resource "aws_acm_certificate" "api_primaria" {
   count             = var.dominio != "" ? 1 : 0
   domain_name       = "api.${var.dominio}"
@@ -358,7 +358,7 @@ resource "aws_route53_record" "api_primaria" {
   }
 }
 
-# Custom Domain Name y certificado ACM en la región secundaria para Failover multirregión
+# Lo mismo en la región secundaria, para el failover.
 resource "aws_acm_certificate" "api_secundaria" {
   provider          = aws.secundaria
   count             = var.dominio != "" && var.habilitar_multiregion ? 1 : 0

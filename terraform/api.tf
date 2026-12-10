@@ -6,7 +6,7 @@ locals {
   ])
 }
 
-# API HTTP que recibe las solicitudes de la aplicación web (CORS restringido a CloudFront y dominio propio)
+# API HTTP con CORS restringido a CloudFront y al dominio propio
 resource "aws_apigatewayv2_api" "http" {
   name          = "${local.nombre}-api"
   protocol_type = "HTTP"
@@ -19,7 +19,7 @@ resource "aws_apigatewayv2_api" "http" {
   }
 }
 
-# Registro de cada acceso a la API (RNF 13: toda solicitud sin token válido se rechaza con 401 y queda registrada)
+# Registro de accesos para auditar solicitudes rechazadas con 401 y latencia (RNF 13)
 resource "aws_cloudwatch_log_group" "api_accesos" {
   name              = "/aws/apigateway/${local.nombre}-api"
   retention_in_days = var.dias_retencion_logs
@@ -32,7 +32,7 @@ resource "aws_apigatewayv2_stage" "default" {
   name        = "$default"
   auto_deploy = true
 
-  # RNF 11: pasado el límite la API responde 429 y la web reintenta después de unos segundos
+  # Límite de solicitudes por segundo; pasado el umbral responde 429 (RNF 11)
   default_route_settings {
     throttling_rate_limit  = var.api_limite_rps
     throttling_burst_limit = var.api_rafaga

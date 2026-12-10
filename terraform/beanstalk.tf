@@ -1,12 +1,11 @@
-# Worker en AWS Elastic Beanstalk: ejecuta el motor real (PuLP MILP + scikit-learn K-Means + 15 reglas)
-# consumiendo mensajes de la cola SQS y guardando el plan generado en DynamoDB.
+# Worker en Elastic Beanstalk: ejecuta PuLP, K-Means y las 15 reglas leyendo mensajes de SQS
 
 data "aws_elastic_beanstalk_solution_stack" "python" {
   most_recent = true
   name_regex  = "^64bit Amazon Linux 2023 (.*) running Python 3.11$"
 }
 
-# Rol IAM para las instancias EC2 del Worker en Elastic Beanstalk
+# Rol IAM para las instancias EC2 del worker
 data "aws_iam_policy_document" "beanstalk_ec2_assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -78,7 +77,7 @@ resource "aws_iam_instance_profile" "beanstalk_ec2" {
   role = aws_iam_role.beanstalk_ec2.name
 }
 
-# Rol de servicio IAM para que Elastic Beanstalk monitoree salud y aplique actualizaciones
+# Rol de servicio para monitoreo de salud y actualizaciones administradas
 data "aws_iam_policy_document" "beanstalk_service_assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -104,7 +103,6 @@ resource "aws_iam_role_policy_attachment" "beanstalk_managed_updates" {
   policy_arn = "arn:aws:iam::aws:policy/AWSElasticBeanstalkManagedUpdatesCustomerRolePolicy"
 }
 
-# Aplicación en Elastic Beanstalk
 resource "aws_elastic_beanstalk_application" "nutriperu" {
   name        = "${local.nombre}-worker-eb"
   description = "Worker de IA NutriPeru (PuLP MILP + K-Means + Sistema Experto)"
@@ -116,7 +114,7 @@ resource "aws_elastic_beanstalk_application" "nutriperu" {
   }
 }
 
-# Empaquetado del código de webapp/ y data/ingredientes_dataset.csv para Elastic Beanstalk
+# Empaqueta la app y el dataset excluyendo archivos que no necesita el worker
 data "archive_file" "beanstalk_app" {
   type        = "zip"
   output_path = "${path.module}/build/beanstalk_app.zip"
@@ -247,8 +245,7 @@ resource "aws_elastic_beanstalk_environment" "env" {
   tier                = "Worker"
   # checkov:skip=CKV_AWS_312:La salud mejorada esta activa (SystemType = enhanced) y su envio a CloudWatch tambien (HealthStreamingEnabled en aws:elasticbeanstalk:cloudwatch:logs:health). La regla de Checkov busca HealthStreamingEnabled en el namespace healthreporting:system, donde Beanstalk no acepta esa opcion
 
-  # Salud mejorada y parches automáticos de la plataforma: van fuera de la lista
-  # para que se lean directo en el código (y Checkov los pueda comprobar)
+  # Salud mejorada y actualizaciones fuera del bloque dynamic para que Checkov pueda leerlas
   setting {
     namespace = "aws:elasticbeanstalk:healthreporting:system"
     name      = "SystemType"
@@ -289,4 +286,9 @@ resource "aws_elastic_beanstalk_environment" "env" {
   }
 
   depends_on = [aws_route_table_association.publica]
+}
+
+resource "aws_s3_bucket_notification" "versiones_worker" {
+  bucket      = aws_s3_bucket.versiones_worker.id
+  eventbridge = true
 }

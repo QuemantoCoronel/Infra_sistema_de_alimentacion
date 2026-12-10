@@ -17,7 +17,7 @@ def handler(event, context):
     if not item or item.get("usuario_id") != usuario_id:
         return respuesta(404, {"error": "Plan no encontrado"})
 
-    # Deserializar campos JSON enriquecidos si ya están generados
+    # Convierte los campos JSON si el plan ya está generado.
     for campo_json in ("plan_generado", "kmeans", "solicitud"):
         if isinstance(item.get(campo_json), str):
             try:

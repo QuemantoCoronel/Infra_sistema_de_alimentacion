@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Corre Checkov con las variables de un entorno y aplica la política de deuda técnica con OPA.
 # Uso: .github/scripts/revisar-checkov.sh <dev|prod> [rama_base_del_pr]
-# Falla (exit 1) si aparece un hallazgo nuevo, si la deuda crece o si un PR que cambia
-# Terraform no resuelve el mínimo de hallazgos fijado en terraform/checkov-deuda.json.
 set -euo pipefail
 
 ENTORNO="$1"
@@ -10,7 +7,6 @@ RAMA_BASE="${2:-}"
 SALIDA="reportes-checkov/${ENTORNO}"
 mkdir -p "$SALIDA"
 
-# 1. Checkov sobre el código con las variables del entorno (los skips con razón están en el propio código)
 checkov -d terraform --framework terraform \
   --var-file "terraform/${ENTORNO}.tfvars" \
   --soft-fail --quiet --compact \
@@ -19,7 +15,7 @@ checkov -d terraform --framework terraform \
 jq '[(if type == "array" then .[] else . end) | .results.failed_checks[] | "\(.check_id)|\(.resource)"] | unique' \
   "$SALIDA/results_json.json" > "$SALIDA/fallas.json"
 
-# 2. Deuda registrada en la rama destino del PR (si existe) y si el PR toca Terraform
+# En PR, comparar con la deuda de la rama destino.
 DEUDA_BASE="null"
 TOCO_TERRAFORM="false"
 if [ -n "$RAMA_BASE" ]; then
@@ -41,7 +37,6 @@ jq -n \
   '{entorno: $entorno, fallas: $fallas[0], deuda: $deuda[0], deuda_base: $deuda_base, toco_terraform: $toco_terraform}' \
   > "$SALIDA/entrada-opa.json"
 
-# 3. Política con OPA
 opa eval --format raw -d .github/politicas/checkov_deuda.rego -i "$SALIDA/entrada-opa.json" \
   'concat("\n", sort([m | some m in data.checkov.deuda.deny]))' > "$SALIDA/rechazos.txt"
 

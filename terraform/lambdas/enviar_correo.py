@@ -1,8 +1,4 @@
-"""
-Lambda de notificación por correo con Amazon SES.
-Recibe eventos de EventBridge originados por EventBridge Pipes desde DynamoDB Streams
-cuando un plan pasa al estado 'generado'.
-"""
+"""Envía el correo con SES cuando un plan queda generado."""
 
 import json
 import os
@@ -84,7 +80,7 @@ def _tomar_envio(plan_id):
 
 
 def _extraer_imagen_dynamodb(evento):
-    """Extrae los campos de NewImage tanto si viene directo del Pipe como envuelto en EventBridge."""
+    """Saca NewImage, venga directo del Pipe o dentro de EventBridge."""
     detalle = evento.get("detail") or evento
     if isinstance(detalle, list) and detalle:
         detalle = detalle[0]

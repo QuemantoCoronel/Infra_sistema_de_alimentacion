@@ -3,7 +3,6 @@
   "reduccion_minima_por_pr": 1,
   "plan": {
     "CKV_AWS_272": "Firmar el zip de las Lambdas con AWS Signer y exigir la firma (code signing config).",
-    "CKV2_AWS_62": "Activar notificaciones de eventos de S3 hacia EventBridge para auditar cambios en los buckets.",
     "CKV_AWS_18": "Crear un bucket de registros de acceso y activar el server access logging de los 3 buckets.",
     "CKV_AWS_86": "Registrar los accesos de CloudFront (logging v2 hacia CloudWatch Logs).",
     "CKV_AWS_252": "Asociar a CloudTrail un topico SNS para avisos de entrega de archivos de auditoria.",
@@ -14,9 +13,6 @@
   "permitidos": {
     "prod": [
       "CKV2_AWS_57|aws_secretsmanager_secret.app",
-      "CKV2_AWS_62|aws_s3_bucket.cloudtrail",
-      "CKV2_AWS_62|aws_s3_bucket.versiones_worker",
-      "CKV2_AWS_62|aws_s3_bucket.web",
       "CKV_AWS_144|aws_s3_bucket.cloudtrail",
       "CKV_AWS_18|aws_s3_bucket.cloudtrail",
       "CKV_AWS_18|aws_s3_bucket.versiones_worker",
@@ -35,9 +31,6 @@
     ],
     "dev": [
       "CKV2_AWS_57|aws_secretsmanager_secret.app",
-      "CKV2_AWS_62|aws_s3_bucket.cloudtrail",
-      "CKV2_AWS_62|aws_s3_bucket.versiones_worker",
-      "CKV2_AWS_62|aws_s3_bucket.web",
       "CKV_AWS_144|aws_s3_bucket.cloudtrail",
       "CKV_AWS_174|aws_cloudfront_distribution.web",
       "CKV_AWS_18|aws_s3_bucket.cloudtrail",

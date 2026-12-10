@@ -1,5 +1,4 @@
-# Las zonas se fijan por nombre para que coincidan con el diagrama (sa-east-1a y sa-east-1b)
-# y para que el plan no cambie solo si AWS agrega una zona nueva en la región
+# Zonas fijas (sa-east-1a y 1b) para coincidir con el diagrama y evitar cambios de plan
 data "aws_availability_zones" "disponibles" {
   state = "available"
 
@@ -66,7 +65,7 @@ resource "aws_route_table_association" "publica" {
   route_table_id = aws_route_table.publica.id
 }
 
-# Registro de tráfico rechazado en la VPC del worker (RNF 17: las acciones no permitidas quedan registradas)
+# Registra tráfico rechazado en la VPC del worker (RNF 17)
 resource "aws_cloudwatch_log_group" "flujo_vpc" {
   name              = "/aws/vpc/${local.nombre}-worker"
   retention_in_days = var.dias_retencion_logs

@@ -151,7 +151,6 @@ variable "presupuesto_por_etiqueta" {
 locals {
   nombre = "${var.prefijo}-${var.entorno}"
 
-  # Etiquetas que llevan todos los recursos: permiten ver el costo por proyecto, entorno y equipo (FinOps)
   etiquetas = {
     Proyecto    = "sistema-recomendacion-alimenticia"
     Entorno     = var.entorno

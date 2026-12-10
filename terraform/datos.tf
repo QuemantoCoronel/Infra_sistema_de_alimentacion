@@ -1,4 +1,4 @@
-# Tabla donde se guardan las solicitudes y los planes generados (Global Table cuando habilitar_multiregion = true)
+# Tabla de planes (Global Table si habilitar_multiregion = true).
 resource "aws_dynamodb_table" "planes" {
   name             = "${local.nombre}-planes"
   billing_mode     = "PAY_PER_REQUEST"
@@ -54,7 +54,7 @@ resource "aws_dynamodb_table" "planes" {
   }
 }
 
-# Tabla donde se guardan los perfiles nutricionales de cada usuario (Global Table cuando habilitar_multiregion = true)
+# Tabla de perfiles (Global Table si habilitar_multiregion = true).
 resource "aws_dynamodb_table" "perfiles" {
   name             = "${local.nombre}-perfiles"
   billing_mode     = "PAY_PER_REQUEST"
@@ -85,7 +85,7 @@ resource "aws_dynamodb_table" "perfiles" {
   }
 }
 
-# Cola que desacopla la API del worker en Elastic Beanstalk que genera el plan
+# Cola entre la API y el worker que genera los planes.
 resource "aws_sqs_queue" "solicitudes_dlq" {
   name                      = "${local.nombre}-solicitudes-dlq"
   message_retention_seconds = 1209600
