@@ -209,6 +209,12 @@
       <span class="icon">⚠️</span>
       <span id="errorText"></span>
     </p>
+
+    <div id="pendienteMsg" class="error-box" style="display:none">
+      <span class="icon">⏳</span>
+      <p>Tu plan sigue procesándose. Puedes consultar su estado más tarde.</p>
+      <button class="btn btn-primary" onclick="consultarDeNuevo()">Consultar de nuevo</button>
+    </div>
   </div><!-- /.container -->
 
   <aside class="audit-panel" id="auditPanel" style="display:none">
@@ -387,6 +393,12 @@
         </div>`;
     }
 
+    function consultarDeNuevo() {
+      document.getElementById('pendienteMsg').style.display = 'none';
+      document.getElementById('errorMsg').style.display = 'none';
+      cargarPlan();
+    }
+
     function toggleCard(tipo) {
       document.getElementById('card-' + tipo).classList.toggle('open');
     }
@@ -399,6 +411,11 @@
         ]);
         if (res.status === 400) {
           window.location.href = '/perfil';
+          return;
+        }
+        if (res.status === 202) {
+          document.getElementById('mealsContainer').innerHTML = '';
+          document.getElementById('pendienteMsg').style.display = 'block';
           return;
         }
         if (!res.ok) throw new Error((await res.json()).detail || 'Error al cargar plan');
