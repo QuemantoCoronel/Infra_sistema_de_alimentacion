@@ -12,7 +12,7 @@ Todo el Terraform está en la carpeta `terraform/`, sin módulos y sin una carpe
 | Ejecuciones reservadas por Lambda | 20 | 100 | Tope de costo y de cuota en dev |
 | Límite de la API | 50 solicitudes/s | 1000 solicitudes/s (RNF 11) | Una prueba en dev no puede disparar el costo |
 | Dominio y certificado | Sin dominio: `*.cloudfront.net` | `nutriperu-g1.click` con ACM y TLS 1.2 | Ver la sección de Route 53 |
-| Multirregión (etapa 4) | Apagada | Apagada | En el diagrama la etapa 4 está planificada; el código existe y se activa con `habilitar_multiregion = true` |
+| Contingencia en us-east-1 | Apagada | Apagada | Con `habilitar_multiregion = true` se crea solo una contingencia parcial: API de respaldo, 6 Lambdas (sin POST /planes), réplica de las tablas y failover de Route 53. La etapa 4 completa sigue planificada |
 | Presupuesto mensual | 15 US$ | 60 US$ | Avisos al 60 % y 80 % del gasto real |
 
 Lo demás es igual en los dos entornos: los mismos servicios, la misma seguridad (KMS, WAF, Cognito, permisos por función), las mismas alarmas, los mismos respaldos (PITR de 35 días y copia diaria de 7 días en us-east-1) y la misma retención de registros (30 días, RNF 19).
@@ -21,22 +21,21 @@ Lo demás es igual en los dos entornos: los mismos servicios, la misma seguridad
 
 | Qué | Workflow | Cuándo |
 |---|---|---|
-| Revisar un cambio | `revision-pr.yml` | En cada PR hacia `main` o `development`: fmt, validate, Checkov + OPA (prod y dev) e Infracost |
-| Desplegar dev | `deploy-dev.yml` | Al hacer push a `development`; primero corre Checkov y, si pasa, `plan` y `apply` con `dev.tfvars` |
+| Revisar un cambio | `revision-pr.yml` | En cada PR hacia `main` o `development`: fmt, validate, pruebas, Checkov + OPA (prod y dev) e Infracost |
+| Desplegar dev | `deploy-dev.yml` | Al hacer push a `development`; primero corren las pruebas y Checkov; si pasan, `plan`, `apply` con `dev.tfvars` y prueba de `/salud` |
 | Destruir dev | `destroy-dev.yml` | Manual, escribiendo `destruir` |
 | Producción | `produccion.yml` | Manual. `plan` muestra lo que se crearía y lo que se borraría sin tocar nada (se lanza desde `development`). `apply` y `destroy` necesitan el environment `prod` con aprobación y escribir `produccion` |
 
-Producción no queda encendida: el profesor aceptó que basta con que el plan demuestre que se puede crear y eliminar.
+Producción no queda encendida para no generar costo: se levanta con `apply`, se verifica (prueba de `/salud`, certificado de ACM, dominio) y se baja con `destroy`. Así se hizo el 10-dic-2026 con el dominio `nutriperu-g1.click` (179 recursos creados y luego destruidos).
 
-## Route 53 sin dominio comprado
+## Route 53 y dominio
 
-El diagrama dice "Route 53 (pendiente: sin dominio)". El alcance es este:
-
-- **Lo que ya está en código (prod):** la zona hospedada, el certificado de la web en us-east-1 (CloudFront lo exige ahí), el certificado de la API, los registros A y AAAA de la web hacia CloudFront, el registro `api.` hacia API Gateway con su chequeo de salud y el registro de consultas DNS. El plan de producción los muestra.
-- **Lo único que falta:** comprar el dominio y copiar en el registrador los servidores de nombres que da la salida `servidores_dns`. Hasta entonces ACM no puede validar el certificado, por eso el `apply` de producción no se completa y por eso el diagrama lo marca como pendiente.
-- **En dev** no se usa dominio. La web se abre por `https://<id>.cloudfront.net` (también cifrado) y la API por su dirección de `execute-api`.
-- **DNSSEC** necesita publicar el registro DS en el registrador, así que se activa junto con la delegación del dominio.
-- **Failover entre regiones** (etapa 4): el registro `api.` ya tiene la política PRIMARY/SECONDARY y el chequeo de salud de `/salud`; se activa con la multirregión.
+- **Dominio:** `nutriperu-g1.click`, registrado en Porkbun. Va en `prod.tfvars`.
+- **Lo que crea Terraform en prod:** la zona hospedada, el certificado de la web en us-east-1 (CloudFront lo exige ahí), el certificado de la API, los registros A y AAAA de la web hacia CloudFront, el registro `api.` hacia API Gateway con su chequeo de salud y el registro de consultas DNS.
+- **Paso manual:** cada vez que se crea la zona, Route 53 entrega servidores de nombres nuevos (salida `servidores_dns`) y hay que copiarlos en Porkbun durante el `apply` para que ACM pueda validar los certificados.
+- **En dev** no se usa dominio. La web se abre por `https://<id>.cloudfront.net` y la API por su dirección de `execute-api`.
+- **DNSSEC** no se activa: necesita una llave KMS asimétrica y publicar el registro DS en Porkbun cada vez que se recrea la zona; como prod se crea y se destruye, el DS quedaría inválido después de cada `destroy`.
+- **Failover (contingencia parcial):** el registro `api.` ya tiene la política PRIMARY y el chequeo de `/salud`; el registro SECONDARY hacia us-east-1 solo se crea con `habilitar_multiregion = true`.
 
 ## TLS
 

@@ -209,6 +209,12 @@
       <span class="icon">⚠️</span>
       <span id="errorText"></span>
     </p>
+
+    <div id="pendienteMsg" class="error-box" style="display:none">
+      <span class="icon">⏳</span>
+      <p>Tu plan sigue procesándose. Puedes consultar su estado más tarde.</p>
+      <button class="btn btn-primary" onclick="consultarDeNuevo()">Consultar de nuevo</button>
+    </div>
   </div><!-- /.container -->
 
   <aside class="audit-panel" id="auditPanel" style="display:none">
@@ -387,6 +393,28 @@
         </div>`;
     }
 
+    let planPendienteId = null;
+
+    async function pedirPlan() {
+      if (!planPendienteId) return fetch(`/api/usuario/${username}/plan`);
+      const res = await fetch(window.NUTRIPERU_CONFIG.apiUrl + '/planes/' + encodeURIComponent(planPendienteId), {
+        headers: { 'Authorization': 'Bearer ' + localStorage.getItem('np_jwt') }
+      });
+      if (!res.ok) return res;
+      const item = await res.json();
+      if (item.estado === 'generado' && item.plan_generado) {
+        planPendienteId = null;
+        return new Response(JSON.stringify(item.plan_generado), { status: 200 });
+      }
+      return new Response(JSON.stringify(item), { status: 202 });
+    }
+
+    function consultarDeNuevo() {
+      document.getElementById('pendienteMsg').style.display = 'none';
+      document.getElementById('errorMsg').style.display = 'none';
+      cargarPlan();
+    }
+
     function toggleCard(tipo) {
       document.getElementById('card-' + tipo).classList.toggle('open');
     }
@@ -394,11 +422,17 @@
     async function cargarPlan() {
       try {
         const [res, perfilRes] = await Promise.all([
-          fetch(`/api/usuario/${username}/plan`),
+          pedirPlan(),
           fetch(`/api/usuario/${username}/perfil`),
         ]);
         if (res.status === 400) {
           window.location.href = '/perfil';
+          return;
+        }
+        if (res.status === 202) {
+          planPendienteId = (await res.json()).id || planPendienteId;
+          document.getElementById('mealsContainer').innerHTML = '';
+          document.getElementById('pendienteMsg').style.display = 'block';
           return;
         }
         if (!res.ok) throw new Error((await res.json()).detail || 'Error al cargar plan');
