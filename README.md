@@ -3,45 +3,78 @@
 > Proyecto académico — Infraestructura como Código  
 > Universidad Privada Antenor Orrego · Semestre 2026-20
 
-Sistema de recomendación nutricional personalizada que genera planes alimenticios diarios completos (desayuno, almuerzo, cena, snack) con ingredientes peruanos. Integra un **Sistema Experto basado en reglas**, **optimización lineal entera (MILP)** y **K-Means clustering**. Los nombres de los platillos generados se enriquecen con un LLM (Gemini) como complemento.
+Sistema de recomendación nutricional personalizada que genera planes alimenticios diarios completos (desayuno, almuerzo, cena, snack) con ingredientes peruanos. Integra un **Sistema Experto basado en reglas**, **optimización lineal entera (MILP)** y **K-Means clustering**.
 
 ---
 
-## Despliegue en la nube
+## Arquitectura en AWS
 
-> Infraestructura preparada para despliegue en **Amazon Web Services (AWS)**.  
-> Panel académico accesible en `/admin` (Usuario de acceso: `admin`).
+![Diagrama de arquitectura](docs/diagrama-arquitectura.png)
+
+| Parte | Servicios |
+|---|---|
+| Web | Route 53 (`nutriperu-g1.click`), ACM, WAF, CloudFront y S3 privado con OAC |
+| Usuarios | Amazon Cognito (token JWT) |
+| API | API Gateway HTTP con autorizador JWT y una Lambda por ruta, cada una con su rol IAM |
+| Generación del plan | SQS con DLQ y un entorno Worker de Elastic Beanstalk (Auto Scaling de EC2 en una VPC con flow logs); el daemon sqsd envía cada mensaje a `POST /worker/procesar` |
+| Datos | DynamoDB on-demand, cifrado con KMS y PITR de 35 días; AWS Backup diario con copia en us-east-1 |
+| Correo | DynamoDB Streams, EventBridge Pipes, bus y regla, Lambda de correo y Amazon SES |
+| Operación | CloudWatch (logs, alarmas y panel), SNS, CloudTrail, Secrets Manager, KMS y AWS Budgets |
+
+Región principal: sa-east-1 (São Paulo). La contingencia en us-east-1 está definida en Terraform y apagada (`habilitar_multiregion = false`).
 
 ---
 
-## Arquitectura del sistema
+## Estructura del repositorio
 
 ```
-Usuario
-  │
-  ▼
-┌──────────────────────────────────────────────────────────┐
-│  Capa 1 — Cálculo nutricional (Mifflin-St Jeor)         │
-│           TMB → GET → targets calóricos + macros        │
-├──────────────────────────────────────────────────────────┤
-│  Capa 2 — Sistema Experto (15 reglas heurísticas)       │
-│           Grupos A (salud) + B (contexto temporal)      │
-├──────────────────────────────────────────────────────────┤
-│  Capa 3 — K-Means Clustering (k=4, silueta=0.450)      │
-│           Validación de coherencia nutricional           │
-├──────────────────────────────────────────────────────────┤
-│  Capa 4 — Optimizador MILP (PuLP)                       │
-│           Minimiza desviación calórica/macros           │
-└──────────────────────────────────────────────────────────┘
-                    + LLM (Gemini) — nombres creativos de platillos
-  │
-  ▼
-Plan diario personalizado (4 comidas · gramos exactos)
+Infra_sistema_de_alimentacion/
+├── terraform/                 # Toda la infraestructura en una sola carpeta
+│   ├── *.tf                   # Recursos agrupados por tema (api, datos, beanstalk, red, ...)
+│   ├── dev.tfvars             # Valores de desarrollo
+│   ├── prod.tfvars            # Valores de producción
+│   └── lambdas/               # Código de las Lambdas de la API y del correo
+├── webapp/
+│   ├── main.py                # Worker de Elastic Beanstalk: endpoint de sqsd /worker/procesar
+│   ├── ai_engine.py           # Motor: Mifflin-St Jeor, sistema experto, K-Means y PuLP
+│   └── static/                # Web estática que se sube a S3
+├── data/ingredientes_dataset.csv
+├── tests/                     # Pruebas de las Lambdas (pytest)
+├── .github/workflows/         # Pipeline de GitHub Actions
+├── docs/                      # Costos, entornos, Checkov y decisiones
+├── notebooks/demo.ipynb       # Desarrollo original del motor
+├── Procfile y .ebextensions/  # Arranque del worker en Beanstalk
+└── requirements.txt
 ```
 
 ---
 
-## Dataset
+## Pipeline
+
+| Workflow | Disparador | Qué hace |
+|---|---|---|
+| `revision-pr.yml` | Pull request hacia `main` o `development` | fmt, validate, pytest, Checkov + OPA (dev y prod) e Infracost |
+| `deploy-dev.yml` | Push a `development` (después del merge) | pytest, Checkov, plan y apply con `dev.tfvars`, prueba de `/salud` |
+| `produccion.yml` | Manual | plan, o apply/destroy con `prod.tfvars` con el environment `prod` (aprobación) y prueba de `/salud` |
+| `destroy-dev.yml` | Manual | destroy de dev escribiendo `destruir` |
+
+La autenticación con AWS es por OIDC y el estado está en S3 con bloqueo, separado por entorno. Detalle de dev y prod en `docs/entornos-y-alcance.md` y costos en `docs/costos.md`.
+
+---
+
+## Pruebas locales
+
+```bash
+pip install -r requirements.txt pytest
+python -m pytest tests -v
+cd terraform && terraform init -backend=false && terraform validate
+```
+
+---
+
+## Motor de recomendación
+
+### Dataset
 
 - **81 ingredientes** peruanos con 16 atributos nutricionales cada uno
 - Validado contra USDA FoodData Central y Tabla Peruana (INS)
@@ -49,7 +82,7 @@ Plan diario personalizado (4 comidas · gramos exactos)
 
 ---
 
-## Sistema Experto — Base de Reglas (15 reglas)
+### Sistema Experto — Base de Reglas (15 reglas)
 
 | ID | Grupo | Descripción |
 |----|-------|-------------|
@@ -66,7 +99,7 @@ Plan diario personalizado (4 comidas · gramos exactos)
 
 ---
 
-## Resultados de la Suite VV&E
+### Resultados de la Suite VV&E
 
 | # | Perfil | Target (kcal) | Real (kcal) | Desv. Cal. |
 |---|--------|:-------------:|:-----------:|:----------:|
@@ -80,101 +113,13 @@ Desviacíon calórica promedio del **1.7%** — muy por debajo del umbral del 10
 
 ---
 
-## Tecnologías
-
-| Componente | Tecnología |
-|------------|------------|
-| Backend | FastAPI + Python 3.11 |
-| Base de datos | SQLite (local) / PostgreSQL (producción) |
-| ORM | SQLAlchemy |
-| Optimización | PuLP (MILP) |
-| Clustering | scikit-learn (KMeans, PCA, StandardScaler) |
-| Frontend | HTML + CSS + JavaScript vanilla |
-| LLM | Google Gemini + fallback local |
-| Despliegue | AWS |
-
----
-
-## Estructura del proyecto
-
-```
-Infra_sistema_de_alimentacion/
-├── data/
-│   └── ingredientes_dataset.csv     # 81 ingredientes curados
-├── docs/
-│   ├── bitacora_decisiones.md       # Registro de decisiones técnicas
-│   └── catalogo_reglas.md           # Catálogo formal de las 15 reglas
-├── notebooks/
-│   └── demo.ipynb                   # Notebook ejecutable en Google Colab
-├── webapp/
-│   ├── main.py                      # Endpoints FastAPI + panel académico
-│   ├── ai_engine.py                 # Motor de IA (SE + MILP + Orquestador)
-│   ├── models.py                    # Modelos SQLAlchemy (Usuario, PlanDiario)
-│   ├── database.py                  # Conexión SQLite/PostgreSQL
-│   ├── requirements.txt             # Dependencias de producción
-│   └── static/                      # Frontend (HTML, CSS, JS)
-│       ├── index.html               # Login
-│       ├── perfil.html              # Formulario de perfil
-│       ├── ingredientes.html        # Selección de ingredientes
-│       ├── plan.html                # Plan del día + auditoría
-│       └── admin.html               # Panel académico (stats, K-Means, VV&E)
-├── requirements.txt                 # Dependencias del notebook
-└── README.md
-```
-
----
-
-## Ejecución local
-
-```bash
-# 1. Clonar el repositorio
-git clone https://github.com/QuemantoCoronel/Infra_sistema_de_alimentacion.git
-cd Infra_sistema_de_alimentacion
-
-# 2. Instalar dependencias
-pip install -r webapp/requirements.txt
-
-# 3. Ejecutar servidor
-uvicorn webapp.main:app --reload --port 8001
-```
-
-Abrir en el navegador: `http://localhost:8001`
-
-### Flujo de uso
-
-1. Ingresar con un nombre de usuario en `/`
-2. Completar el perfil nutricional en `/perfil`
-3. Seleccionar ingredientes disponibles en `/ingredientes`
-4. Ver el plan del día en `/plan` (incluye auditoría del Sistema Experto)
-5. Acceder al panel académico con usuario `admin`
-
----
-
-## Notebook en Google Colab
-
-El notebook `notebooks/demo.ipynb` contiene el desarrollo completo del sistema:
-
-| Celda | Contenido |
-|-------|-----------|
-| 1–3 | Carga y exploración del dataset (EDA) |
-| 4–6 | Cálculo Mifflin-St Jeor y distribución de macros |
-| 7 | Sistema Experto (reglas A1–A4, B1–B3) |
-| 8 | K-Means clustering + análisis de silueta + PCA 2D |
-| 9 | Optimizador PuLP (MILP) |
-| 10 | Orquestador del plan diario |
-| 11–13 | Integración LLM (Gemini + fallback) |
-| 14 | Suite VV&E — verificación, validación y evaluación |
-
----
-
 ## Equipo
 
-| Integrante | Código |
-|------------|--------|
-| Aguilar Zavaleta, Karina Jacqueline | — |
-| Angeles Pérez, Jhonny Luis | — |
-| Ballesteros Reyes, Renato | — |
-| Muñoz Wong, Lucas Leonardo | — |
+| Integrante |
+|------------|
+| Aguilar Zavaleta, Karina Jacqueline |
+| Angeles Pérez, Jhonny Luis |
+| Muñoz Wong, Lucas Leonardo |
 
 **Asignatura:** Infraestructura como Código  
 **Programa:** Ingeniería de Sistemas e Inteligencia Artificial — UPAO 2026-20
