@@ -2,44 +2,34 @@
 
 Estimación de la configuración de **producción** (`terraform/prod.tfvars`) en la **etapa 1** (lanzamiento: 50 usuarios a la vez en el pico, unos 100 al día), región São Paulo (`sa-east-1`).
 
-Los precios salen de la lista pública de precios de AWS (Price List API, consultada el 28/11/2026). No incluyen impuestos ni descuentos. El uso supuesto es el mismo que está en `terraform/infracost-usage.yml`.
+El uso supuesto es el que está en `terraform/infracost-usage.yml`.
 
 ## Resumen
 
 | | US$ al mes |
 |---|---|
-| Producción, etapa 1, con 1 EC2 del worker todo el mes | **≈ 45,50** |
+| Producción, etapa 1, con 1 EC2 del worker todo el mes | **≈ 51,70** |
 | Cada EC2 adicional del worker que Auto Scaling encienda (por hora) | 0,0386 |
 | Desarrollo, mientras está desplegado (por hora) | ≈ 0,057 |
 | Desarrollo, una prueba de 3 horas y luego destroy | ≈ 0,17 |
 
-Casi todo el costo es fijo: la EC2 del worker y el WAF suman cerca del 80 %. Lo que depende de la cantidad de usuarios (Lambda, API Gateway, DynamoDB, SQS, SES) cuesta centavos en esta etapa y en buena parte entra en la capa gratuita.
+Casi todo el costo es fijo: la EC2 del worker y el WAF suman cerca del 75 %. Lo que depende de la cantidad de usuarios (Lambda, API Gateway, DynamoDB, SQS, SES) cuesta centavos en esta etapa.
 
-## Detalle de producción (etapa 1)
+## De Infracost al costo de producción
 
-| Servicio | Qué se cobra | Cálculo | US$/mes |
-|---|---|---|---|
-| EC2 (worker Beanstalk) | 1 t3.small encendida todo el mes | 730 h × 0,0336 | 24,53 |
-| EBS | Disco gp3 de 8 GB de la EC2 | 8 GB × 0,152 | 1,22 |
-| IPv4 pública | La EC2 del worker tiene IP pública (no hay NAT) | 730 h × 0,005 | 3,65 |
-| WAF | 1 web ACL + 4 reglas + 200 000 solicitudes | 5 + 4 × 1 + 0,2 M × 0,60 | 9,12 |
-| KMS | 2 llaves propias (São Paulo y us-east-1) + solicitudes | 2 × 1 + 0,09 | 2,09 |
-| Secrets Manager | 1 secreto | 0,40 | 0,40 |
-| Route 53 | Zona del dominio + chequeo de salud HTTPS + consultas | 0,50 + 1,50 + 0,04 | 2,04 |
-| CloudWatch | ~1 GB de registros al mes (las 9 alarmas entran en la capa gratuita) | 1 GB × 0,90 + almacenamiento | 0,94 |
-| DynamoDB | Lecturas, escrituras y PITR (almacenamiento < 25 GB gratis) | 0,02 + 0,02 + 0,30 | 0,34 |
-| CloudFront | 2 GB y 100 000 solicitudes HTTPS en Sudamérica | 0,22 + 0,22 | 0,44 |
-| SES | ~3000 correos de planes | 3 × 0,10 | 0,30 |
-| API Gateway (HTTP) | 60 000 solicitudes | 0,06 M × 1,59 | 0,10 |
-| Lambda | 60 000 invocaciones de 300 ms con 256 MB | solicitudes + GB-s | 0,09 |
-| AWS Backup | Copia diaria de 7 días y su copia en us-east-1 | almacenamiento mínimo | 0,10 |
-| S3 y CloudTrail | Web, versiones del worker y auditoría (el primer trail es gratis) | almacenamiento mínimo | 0,05 |
-| SQS, EventBridge Pipes, SNS, Cognito, X-Ray, Budgets | Dentro de la capa gratuita en esta etapa | | 0,00 |
-| **Total** | | | **≈ 45,51** |
+La cifra parte de lo que calcula Infracost en cada PR con `prod.tfvars` y `terraform/infracost-usage.yml`, y se ajusta en lo que la herramienta no refleja bien de esta arquitectura.
 
-## Lo que Infracost no ve
+| Concepto | US$/mes |
+|---|---|
+| Estimación de Infracost (última revisión de PR) | 80,05 |
+| Quitar el Network Load Balancer que Infracost supone para Elastic Beanstalk; el entorno Worker no crea balanceador | −24,82 |
+| Registros: Infracost supone 1 GB de ingesta en cada uno de los 13 grupos (11,53); en la etapa 1 se espera cerca de 1 GB en total (0,94) | −10,59 |
+| Sumar la IPv4 pública de la EC2 del worker, que Infracost no cuenta | +3,65 |
+| Sumar 3 reglas del WAF: el código tiene 4 y Infracost cuenta 1 | +3,00 |
+| Sumar SES (unos 3000 correos) y AWS Backup, que no aparecen en Infracost | +0,40 |
+| **Producción, etapa 1** | **≈ 51,69** |
 
-Infracost lee el código de Terraform. Las EC2 del worker no están en el código como `aws_instance`: las crea Elastic Beanstalk por debajo con CloudFormation. Por eso el comentario de Infracost en los PR **no incluye** la EC2, el disco ni la IP pública (≈ 29,40 US$/mes); este documento los suma a mano. Lo mismo pasa con los precios negociados o los descuentos, que Infracost no conoce.
+En ese total, la EC2 del worker con su disco y su IP cuesta 29,40, el WAF 9,12, el panel de CloudWatch 3,00, Route 53 2,08, las dos llaves KMS 2,00 y los registros 0,94; el resto de servicios suma unos 5 US$. No se descuenta la capa gratuita de AWS; con ella el total bajaría unos 3 US$ (Lambda, SQS, almacenamiento de DynamoDB y alarmas). No incluye impuestos ni descuentos.
 
 ## Cómo crece con las etapas
 
